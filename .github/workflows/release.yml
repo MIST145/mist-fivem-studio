@@ -62,12 +62,34 @@ jobs:
         run: npx electron-builder --win nsis portable --x64 --publish never
 
       - name: Smoke test the packaged app
-        working-directory: app
         shell: pwsh
         run: |
-          $exe = Get-ChildItem "release" -Filter "*portable*.exe" | Select-Object -First 1
+          $ErrorActionPreference = "Stop"
+          $root = Join-Path $env:RUNNER_TEMP "smoke-server"
+          $stream = Join-Path $root "resources/teststream/stream"
+          New-Item -ItemType Directory -Force -Path $stream | Out-Null
+          Copy-Item "fixtures/*" $stream -Force
+          "fx_version 'cerulean'`ngame 'gta5'`nfiles { 'stream/model.ydr' }" |
+            Set-Content -Path (Join-Path $root "resources/teststream/fxmanifest.lua") -Encoding ascii
+
+          $exe = Get-ChildItem "app/release" -Filter "*portable*.exe" | Select-Object -First 1
           if (-not $exe) { throw "no portable executable was produced" }
-          "Portable build: $($exe.Name) ($([math]::Round($exe.Length / 1MB, 1)) MiB)"
+          Write-Host "Portable build: $($exe.Name) ($([math]::Round($exe.Length / 1MB, 1)) MiB)"
+
+          $shot = Join-Path $env:RUNNER_TEMP "smoke.png"
+          $env:MIST_OPEN_WORKSPACE = $root
+          $env:MIST_SMOKE_ASSET = Join-Path $stream "model.ydr"
+          $env:MIST_SMOKE_SHOT = $shot
+          $env:MIST_SMOKE_DELAY = "12000"
+          $process = Start-Process -FilePath $exe.FullName -PassThru
+          for ($i = 0; $i -lt 90 -and -not (Test-Path $shot); $i++) { Start-Sleep -Seconds 2 }
+          if (-not (Test-Path $shot)) {
+            Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+            throw "the packaged app did not draw a window and screenshot itself"
+          }
+          $size = (Get-Item $shot).Length
+          if ($size -lt 10000) { throw "the screenshot is too small to be a drawn window: $size bytes" }
+          Write-Host "Packaged app drew and captured a $size byte screenshot"
 
       - name: List the artifacts
         working-directory: app

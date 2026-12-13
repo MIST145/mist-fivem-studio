@@ -3,7 +3,10 @@
   "productName": "MIST FiveM Studio",
   "version": "1.0.0",
   "description": "Workspace and real GTA V / FiveM asset viewer for FiveM developers: YDR, YFT, YDD, YTD and YCD.",
-  "author": "MIST145",
+  "author": {
+    "name": "MIST145",
+    "email": "mist145@users.noreply.github.com"
+  },
   "license": "MIT",
   "private": true,
   "main": "dist-electron/main.js",
