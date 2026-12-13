@@ -1,0 +1,33 @@
+appId: com.mist145.mistfivemstudio
+productName: MIST FiveM Studio
+copyright: Copyright © 2026 MIST145
+directories:
+  output: release
+  buildResources: build
+files:
+  - dist/**
+  - dist-electron/**
+  - package.json
+extraResources:
+  - from: ../engine/target/release/mist-asset-engine.exe
+    to: bin/mist-asset-engine.exe
+asar: true
+compression: normal
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+    - target: portable
+      arch: [x64]
+  icon: build/icon.ico
+  artifactName: MIST-FiveM-Studio-${version}-${arch}.${ext}
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: MIST FiveM Studio
+  artifactName: MIST-FiveM-Studio-Setup-${version}.${ext}
+portable:
+  artifactName: MIST-FiveM-Studio-${version}-portable.${ext}

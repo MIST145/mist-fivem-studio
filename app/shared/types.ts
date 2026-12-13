@@ -1,0 +1,176 @@
+// Types shared by the main process, the preload bridge and the renderer.
+
+export type AssetKind = "model" | "texture" | "clip" | "collision" | "map" | "archetype" | "unknown";
+
+export interface AssetFile {
+  /** Path inside the workspace, with forward slashes. */
+  relPath: string;
+  path: string;
+  name: string;
+  ext: string;
+  kind: AssetKind;
+  bytes: number;
+  /** Inside the resource's stream/ folder. */
+  streamed: boolean;
+}
+
+export interface ResourceInfo {
+  name: string;
+  path: string;
+  relPath: string;
+  manifest: "fxmanifest" | "__resource" | null;
+  assets: AssetFile[];
+  /** Files the manifest lists that are not on disk. */
+  missing: string[];
+  scriptFiles: number;
+}
+
+export interface WorkspaceInfo {
+  root: string;
+  name: string;
+  resources: ResourceInfo[];
+  assets: AssetFile[];
+  totalBytes: number;
+  assetBytes: number;
+  scannedAt: number;
+}
+
+export interface TextureInfo {
+  name: string | null;
+  width: number;
+  height: number;
+  format: string;
+  levels: number;
+  bytes: number | null;
+  decodable: boolean;
+}
+
+export interface LodInfo {
+  models: number;
+  geometries: number;
+  vertices: number;
+  triangles: number;
+}
+
+export interface DrawableInfo {
+  name: string | null;
+  lods: (LodInfo | null)[];
+  bounds: { min: [number, number, number]; max: [number, number, number] };
+  shaders: number;
+  textures: TextureInfo[];
+}
+
+export interface ClipInfo {
+  name: string | null;
+  hash: number;
+  seconds: number | null;
+  parts: number;
+}
+
+export type AssetInfo =
+  | { kind: "model"; version: number; fileBytes: number; drawables: DrawableInfo[] }
+  | { kind: "textures"; version: number; fileBytes: number; textures: TextureInfo[] }
+  | { kind: "clips"; version: number; fileBytes: number; clips: ClipInfo[] }
+  | { kind: "escrow" | "empty" | "xml" | "unknown" | "unreadable"; reason?: string };
+
+export interface SubMeshInfo {
+  material: number;
+  indexStart: number;
+  indexCount: number;
+  vertices: number;
+}
+
+export interface MeshPayload {
+  name: string | null;
+  layout: "positions" | "position+uv" | "position+normal" | "position+normal+uv";
+  vertices: number;
+  triangles: number;
+  /** Base64 of little-endian f32 triples. */
+  positions: string;
+  normals: string;
+  uvs: string;
+  /** Base64 of little-endian u32 triples. */
+  indices: string;
+  submeshes: SubMeshInfo[];
+  skipped: number;
+  bounds: { min: [number, number, number]; max: [number, number, number] } | null;
+}
+
+export interface TexturePayload {
+  name: string | null;
+  width: number;
+  height: number;
+  format: string;
+  level: number;
+  levels: number;
+  /** Base64 of RGBA8 pixels, top row first. */
+  rgba: string;
+}
+
+export interface PosePayload {
+  kind: "pose" | "notPed";
+  seconds?: number;
+  frames?: number;
+  joints?: number;
+  lines?: [number, number][];
+  positions?: string;
+  matched?: number;
+  total?: number;
+  skipped?: number;
+}
+
+export interface GlbResult {
+  path: string;
+  bytes: number;
+  triangles: number;
+  vertices: number;
+  materials: number;
+  textures: number;
+  skippedTextures: { name: string | null; reason: string }[];
+}
+
+export type Severity = "error" | "warning" | "info";
+
+export interface Finding {
+  severity: Severity;
+  rule: string;
+  message: string;
+  /** Path inside the workspace, when the finding is about one file. */
+  relPath?: string;
+  resource?: string;
+}
+
+export interface AuditReport {
+  root: string;
+  findings: Finding[];
+  counts: { error: number; warning: number; info: number };
+  filesScanned: number;
+  bytesScanned: number;
+  checkedAt: number;
+}
+
+export interface EngineStatus {
+  running: boolean;
+  version: string | null;
+  path: string;
+  error: string | null;
+}
+
+/** What the preload bridge gives the page. */
+export interface MistApi {
+  pickWorkspace(): Promise<WorkspaceInfo | null>;
+  openWorkspace(root: string): Promise<WorkspaceInfo>;
+  currentWorkspace(): Promise<WorkspaceInfo | null>;
+  assetInfo(path: string): Promise<AssetInfo>;
+  assetMesh(path: string, drawable: number, lod: number): Promise<MeshPayload>;
+  assetTexture(path: string, index: number, drawable?: number): Promise<TexturePayload>;
+  assetPose(path: string, clip: number): Promise<PosePayload>;
+  exportGlb(path: string, drawable: number, lod: number): Promise<GlbResult | null>;
+  audit(root?: string): Promise<AuditReport>;
+  engineStatus(): Promise<EngineStatus>;
+  openExternal(url: string): Promise<void>;
+  revealInFolder(path: string): Promise<void>;
+  /** A file to open on start, from `MIST_SMOKE_ASSET` (diagnostics only). */
+  startAsset(): Promise<string | null>;
+  onMenu(action: string, handler: () => void): () => void;
+}

@@ -1,0 +1,251 @@
+//! Writes small stream files built here, for the tests and for the app's
+//! development fixtures: a model with an embedded texture, a texture
+//! dictionary, and a clip dictionary. Nothing in them comes from the game; they
+//! exist so the readers and the whole pipeline can be exercised without retail
+//! files.
+
+use crate::{page_size, AssetType, GRAPHICS_BASE, SYSTEM_BASE};
+
+struct Page {
+    bytes: Vec<u8>,
+}
+
+impl Page {
+    fn new() -> Self {
+        Self { bytes: Vec::new() }
+    }
+
+    fn alloc(&mut self, len: usize, align: usize) -> u64 {
+        while self.bytes.len() % align != 0 {
+            self.bytes.push(0);
+        }
+        let at = self.bytes.len();
+        self.bytes.resize(at + len, 0);
+        at as u64
+    }
+
+    fn u8s(&mut self, at: u64, v: u8) {
+        self.bytes[at as usize] = v;
+    }
+
+    fn u16(&mut self, at: u64, v: u16) {
+        self.bytes[at as usize..at as usize + 2].copy_from_slice(&v.to_le_bytes());
+    }
+
+    fn u32(&mut self, at: u64, v: u32) {
+        self.bytes[at as usize..at as usize + 4].copy_from_slice(&v.to_le_bytes());
+    }
+
+    fn u64(&mut self, at: u64, v: u64) {
+        self.bytes[at as usize..at as usize + 8].copy_from_slice(&v.to_le_bytes());
+    }
+
+    fn f32(&mut self, at: u64, v: f32) {
+        self.u32(at, v.to_bits());
+    }
+
+    fn raw(&mut self, at: u64, data: &[u8]) {
+        self.bytes[at as usize..at as usize + data.len()].copy_from_slice(data);
+    }
+
+    fn str(&mut self, s: &str) -> u64 {
+        let at = self.alloc(s.len() + 1, 1);
+        self.raw(at, s.as_bytes());
+        at
+    }
+
+    fn ptrs(&mut self, list: &[u64]) -> u64 {
+        let at = self.alloc(list.len() * 8, 8);
+        for (i, p) in list.iter().enumerate() {
+            self.u64(at + i as u64 * 8, *p);
+        }
+        at
+    }
+}
+
+fn flags(len: usize) -> u32 {
+    (len as u32).div_ceil(0x2000).max(1) << 17
+}
+
+fn wrap(version: u32, system: &Page, graphics: &[u8]) -> Vec<u8> {
+    let (sf, gf) = (flags(system.bytes.len()), if graphics.is_empty() { 0 } else { flags(graphics.len()) });
+    let mut pages = system.bytes.clone();
+    pages.resize(page_size(sf) as usize, 0);
+    if !graphics.is_empty() {
+        let mut g = graphics.to_vec();
+        g.resize(page_size(gf) as usize, 0);
+        pages.extend_from_slice(&g);
+    }
+    let mut out = b"RSC7".to_vec();
+    for w in [version, sf, gf] {
+        out.extend_from_slice(&w.to_le_bytes());
+    }
+    out.extend(miniz_oxide::deflate::compress_to_vec(&pages, 6));
+    out
+}
+
+/// A 4x4 DXT1 block: red, green, blue, white (one block, 8 bytes).
+fn dxt1_block() -> Vec<u8> {
+    let mut block = Vec::new();
+    block.extend_from_slice(&0xF800u16.to_le_bytes());
+    block.extend_from_slice(&0x07E0u16.to_le_bytes());
+    block.extend_from_slice(&0b1110_0100u32.to_le_bytes());
+    block
+}
+
+/// A 4x4 DXT1 texture record at `at`, with its pixels at `pixels` in the
+/// graphics pages.
+fn texture_record(page: &mut Page, at: u64, name: &str, pixels: u64) {
+    let name_at = page.str(name);
+    page.u64(at + 0x28, SYSTEM_BASE + name_at);
+    page.u16(at + 0x50, 4);
+    page.u16(at + 0x52, 4);
+    page.u16(at + 0x54, 1);
+    page.u16(at + 0x56, 8);
+    page.u32(at + 0x58, u32::from_le_bytes(*b"DXT1"));
+    page.u8s(at + 0x5D, 1);
+    page.u64(at + 0x70, GRAPHICS_BASE + pixels);
+}
+
+/// A texture dictionary with one 4x4 DXT1 texture called `checker`.
+pub fn ytd() -> Vec<u8> {
+    let mut page = Page::new();
+    let dict = page.alloc(0x40, 8);
+    let tex = page.alloc(0x90, 8);
+    let hashes = page.alloc(4, 4);
+    page.u32(hashes, 0x1234_5678);
+    let list = page.ptrs(&[SYSTEM_BASE + tex]);
+    page.u64(dict + 0x20, SYSTEM_BASE + hashes);
+    page.u16(dict + 0x28, 1);
+    page.u64(dict + 0x30, SYSTEM_BASE + list);
+    page.u16(dict + 0x38, 1);
+    texture_record(&mut page, tex, "checker", 0);
+    let mut graphics = dxt1_block();
+    graphics.resize(0x2000, 0);
+    wrap(13, &page, &graphics)
+}
+
+/// A model with one drawable, one geometry (a triangle with normal and UV),
+/// one shader and one embedded 4x4 DXT1 texture.
+pub fn ydr() -> Vec<u8> {
+    let mut page = Page::new();
+    let drawable = page.alloc(0xB0, 16);
+    for (i, v) in [-1.0f32, -1.0, 0.0].into_iter().enumerate() {
+        page.f32(drawable + 0x30 + i as u64 * 4, v);
+    }
+    for (i, v) in [1.0f32, 1.0, 0.0].into_iter().enumerate() {
+        page.f32(drawable + 0x40 + i as u64 * 4, v);
+    }
+    let name = page.str("fixture_model");
+    page.u64(drawable + 0xA8, SYSTEM_BASE + name);
+
+    // shader group with one shader and one texture
+    let dict = page.alloc(0x40, 8);
+    let tex = page.alloc(0x90, 8);
+    texture_record(&mut page, tex, "fixture_texture", 0);
+    let hashes = page.alloc(4, 4);
+    page.u32(hashes, 0x1234_5678);
+    let tex_list = page.ptrs(&[SYSTEM_BASE + tex]);
+    page.u64(dict + 0x20, SYSTEM_BASE + hashes);
+    page.u16(dict + 0x28, 1);
+    page.u64(dict + 0x30, SYSTEM_BASE + tex_list);
+    page.u16(dict + 0x38, 1);
+    let shaders = page.ptrs(&[SYSTEM_BASE]);
+    let group = page.alloc(0x20, 8);
+    page.u64(group + 0x08, SYSTEM_BASE + dict);
+    page.u64(group + 0x10, SYSTEM_BASE + shaders);
+    page.u16(group + 0x18, 1);
+    page.u64(drawable + 0x10, SYSTEM_BASE + group);
+
+    // three vertices: position, normal, uv
+    let vertices: [([f32; 3], [f32; 3], [f32; 2]); 3] = [
+        ([-1.0, -1.0, 0.0], [0.0, 0.0, 1.0], [0.0, 1.0]),
+        ([1.0, -1.0, 0.0], [0.0, 0.0, 1.0], [1.0, 1.0]),
+        ([0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [0.5, 0.0]),
+    ];
+    let mut data = Vec::new();
+    for (p, n, uv) in vertices {
+        for k in 0..3 {
+            data.extend_from_slice(&p[k].to_le_bytes());
+        }
+        for k in 0..3 {
+            data.extend_from_slice(&n[k].to_le_bytes());
+        }
+        for k in 0..2 {
+            data.extend_from_slice(&uv[k].to_le_bytes());
+        }
+    }
+    let vdata = page.alloc(data.len(), 16);
+    page.raw(vdata, &data);
+    let decl = page.alloc(0x10, 8);
+    page.u32(decl, 1);
+    page.u64(decl + 8, 0x466);
+    let vb = page.alloc(0x38, 8);
+    page.u16(vb + 0x08, 32);
+    page.u32(vb + 0x18, 3);
+    page.u64(vb + 0x20, SYSTEM_BASE + vdata);
+    page.u64(vb + 0x30, SYSTEM_BASE + decl);
+    let idx_data = page.alloc(6, 16);
+    page.raw(idx_data, &[0, 0, 1, 0, 2, 0]);
+    let ib = page.alloc(0x18, 8);
+    page.u32(ib + 0x08, 3);
+    page.u64(ib + 0x10, SYSTEM_BASE + idx_data);
+    let geom = page.alloc(0x98, 8);
+    page.u32(geom + 0x10, 0);
+    page.u64(geom + 0x18, SYSTEM_BASE + vb);
+    page.u64(geom + 0x38, SYSTEM_BASE + ib);
+    page.u32(geom + 0x58, 3);
+    page.u32(geom + 0x5C, 1);
+    page.u16(geom + 0x60, 3);
+    page.u16(geom + 0x62, 3);
+    let geoms = page.ptrs(&[SYSTEM_BASE + geom]);
+    let model = page.alloc(0x18, 8);
+    page.u64(model + 0x08, SYSTEM_BASE + geoms);
+    page.u16(model + 0x10, 1);
+    let models = page.ptrs(&[SYSTEM_BASE + model]);
+    let lod = page.alloc(0x10, 8);
+    page.u64(lod, SYSTEM_BASE + models);
+    page.u16(lod + 8, 1);
+    page.u64(drawable + 0x50, SYSTEM_BASE + lod);
+
+    let mut graphics = dxt1_block();
+    graphics.resize(0x2000, 0);
+    wrap(165, &page, &graphics)
+}
+
+/// A clip dictionary with one clip name and length, and no animation data (the
+/// reader lists it; a pose needs real animation channels).
+pub fn ycd() -> Vec<u8> {
+    let mut page = Page::new();
+    let dict = page.alloc(0x40, 8);
+    let name = page.str("pack:/fixture.clip");
+    let clip = page.alloc(0x68, 8);
+    page.u32(clip + 0x10, 1);
+    page.u64(clip + 0x18, SYSTEM_BASE + name);
+    page.u16(clip + 0x20, 18);
+    page.u64(clip + 0x50, 0);
+    page.f32(clip + 0x58, 0.0);
+    page.f32(clip + 0x5C, 2.0);
+    page.f32(clip + 0x60, 1.0);
+    // A bucket is a pointer to an entry: hash, clip, next.
+    let entry = page.alloc(0x18, 8);
+    page.u32(entry, 0xABCD_1234);
+    page.u64(entry + 0x08, SYSTEM_BASE + clip);
+    page.u64(entry + 0x10, 0);
+    let buckets = page.ptrs(&[SYSTEM_BASE + entry]);
+    page.u64(dict + 0x18, 0);
+    page.u64(dict + 0x28, SYSTEM_BASE + buckets);
+    page.u16(dict + 0x30, 1);
+    page.u16(dict + 0x32, 1);
+    wrap(46, &page, &[])
+}
+
+/// Every fixture, by file name.
+pub fn all() -> Vec<(&'static str, Vec<u8>)> {
+    vec![("model.ydr", ydr()), ("textures.ytd", ytd()), ("clips.ycd", ycd())]
+}
+
+/// The type of a fixture file name, for readers that need it.
+pub fn ty_of(name: &str) -> Option<AssetType> {
+    AssetType::from_path(std::path::Path::new(name))
+}

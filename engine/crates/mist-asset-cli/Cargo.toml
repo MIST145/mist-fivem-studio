@@ -1,0 +1,18 @@
+[package]
+name = "mist-asset-cli"
+description = "Line-delimited JSON front end of the MIST FiveM Studio asset engine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "mist-asset-engine"
+path = "src/main.rs"
+
+[dependencies]
+mist-asset-core = { path = "../mist-asset-core" }
+serde_json.workspace = true
+
+[dev-dependencies]
+mist-asset-core = { path = "../mist-asset-core", features = ["fixtures"] }

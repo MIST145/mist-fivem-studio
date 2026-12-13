@@ -1,0 +1,18 @@
+[package]
+name = "mist-asset-core"
+description = "Reads GTA V / FiveM stream files (ydr, yft, ydd, ytd, ycd) and turns them into renderable geometry, pixels and glTF"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+fixtures = []
+
+[dependencies]
+miniz_oxide.workspace = true
+serde_json.workspace = true
+
+[[example]]
+name = "make_fixtures"
+required-features = ["fixtures"]

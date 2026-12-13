@@ -1,0 +1,14 @@
+# Rust
+engine/target/
+
+# Node / Electron
+app/node_modules/
+app/dist/
+app/dist-electron/
+app/release/
+*.log
+
+# Local scratch
+smoke-*.png
+*.tsbuildinfo
+.DS_Store

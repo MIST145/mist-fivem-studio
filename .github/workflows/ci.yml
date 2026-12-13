@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    name: Engine and app
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: engine
+
+      - name: Engine tests
+        working-directory: engine
+        run: cargo test --all-targets --locked
+
+      - name: Engine release binary
+        working-directory: engine
+        run: cargo build --release --locked
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Install app dependencies
+        working-directory: app
+        run: npm ci
+
+      - name: Typecheck and app tests (with the real engine)
+        working-directory: app
+        env:
+          MIST_ENGINE_PATH: ${{ github.workspace }}/engine/target/release/mist-asset-engine
+        run: |
+          npm run typecheck
+          npm test
+
+      - name: Build renderer and main process
+        working-directory: app
+        run: npm run build
+
+      - name: Package (Linux dir, packaging config check)
+        working-directory: app
+        run: npx electron-builder --dir --linux --publish never

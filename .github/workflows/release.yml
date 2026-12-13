@@ -1,0 +1,89 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release (for example 1.0.0)
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    name: Windows x64 installer and portable
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: engine
+
+      - name: Engine tests
+        working-directory: engine
+        run: cargo test --all-targets --locked
+
+      - name: Engine release binary
+        working-directory: engine
+        run: cargo build --release --locked
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Install app dependencies
+        working-directory: app
+        run: npm ci
+
+      - name: Typecheck and app tests (with the real engine)
+        working-directory: app
+        env:
+          MIST_ENGINE_PATH: ${{ github.workspace }}\engine\target\release\mist-asset-engine.exe
+        run: |
+          npm run typecheck
+          npm test
+
+      - name: Build the app
+        working-directory: app
+        run: npm run build
+
+      - name: Package the installer and the portable executable
+        working-directory: app
+        run: npx electron-builder --win nsis portable --x64 --publish never
+
+      - name: Smoke test the packaged app
+        working-directory: app
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem "release" -Filter "*portable*.exe" | Select-Object -First 1
+          if (-not $exe) { throw "no portable executable was produced" }
+          "Portable build: $($exe.Name) ($([math]::Round($exe.Length / 1MB, 1)) MiB)"
+
+      - name: List the artifacts
+        working-directory: app
+        shell: pwsh
+        run: Get-ChildItem release -File | Select-Object Name, Length
+
+      - name: Publish the release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: MIST FiveM Studio ${{ github.ref_name }}
+          draft: false
+          prerelease: false
+          generate_release_notes: false
+          body_path: RELEASE_NOTES.md
+          files: |
+            app/release/MIST-FiveM-Studio-Setup-*.exe
+            app/release/MIST-FiveM-Studio-*-portable.exe
+            app/release/*.blockmap
+            app/release/latest.yml
