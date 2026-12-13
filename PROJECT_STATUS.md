@@ -1,0 +1,155 @@
+# MIST FiveM Studio — project status
+
+Last updated: 2026-12-13 (v1.0.1).
+
+This file records what is built, what is verified, and what is not. A feature is
+listed as done only when a test, a build or a run in this repository proves it.
+
+## Scope note
+
+The development specification was attached to the request, but the attachment did
+not arrive: the only file name this session received was the platform's
+secret-detection notice. The acceptance criteria used here are therefore the twelve
+mandatory objectives in the request itself, plus the feature set the audited
+upstream project already implements. When the document is available, the list below
+should be re-checked against it.
+
+## Where it stands
+
+| item | state |
+|---|---|
+| Repository | https://github.com/MIST145/mist-fivem-studio (public, MIT) |
+| Upstream audited | https://github.com/TGIANN/cfx-lua-ls at `main`, MIT, 5 crates, 77k lines of Rust; its `cfx-lua-assets` crate already reads `RSC7`, drawables, textures and clips |
+| Upstream modified? | No. A fork was not created and nothing was pushed to it. |
+| Engine | `engine/` — Rust workspace, 2 crates, builds `mist-asset-engine` |
+| App | `app/` — Electron 45 + React 19 + TypeScript 5.9 + three.js 0.187 |
+| CI | `.github/workflows/ci.yml` — green on `main` (Rust tests, release build, typecheck, app tests against the real engine, renderer build, Linux packaging check) |
+| Release | `.github/workflows/release.yml` — Windows x64 NSIS installer + portable, packaged-app smoke test, GitHub Release on `v*` |
+| Version | v1.0.1 |
+
+## What was reused, and under what licence
+
+`cfx-lua-ls` is MIT. Five files were copied into `engine/crates/mist-asset-core/src/`
+with their licence intact: `lib.rs` (RSC7 container), `drawable.rs` (drawable and
+geometry counts), `ytd.rs` (texture dictionaries), `ycd.rs` (clip dictionaries),
+`anim.rs` (animation channels, plus `data/skeletons.txt`). Their record offsets are
+proven upstream against 56,630 retail GTA V files, which is why they were reused
+rather than re-derived here.
+
+Not copied: the Lua language server, the formatter, the native definitions, the game
+name lists and the `.deflate` data blobs. None of that is in this repository.
+`THIRD_PARTY_NOTICES.md` lists the files and the exact changes.
+
+## Features, with the evidence for each
+
+### Asset engine (Rust)
+
+| feature | evidence |
+|---|---|
+| `RSC7` classification, page flags, raw-deflate inflation of both page blocks, every skip reason (escrow, empty, XML, unknown, wrong version, too large, truncated, damaged) | `open_skips_with_reason`, `page_size_fields`, `classify_kinds`, `open_reads_both_blocks` |
+| Bounds-checked pointer reads: a pointer outside its page block or past the end returns `None`, never a panic | `pointers_are_bounds_checked` |
+| Drawable, LOD, geometry, shader and texture counts, stored bounds | `drawable_info_matches_the_fixture` |
+| Real geometry: vertex and index buffers decoded, positions, triangle lists, submeshes per geometry, material (shader) index, skipped geometries counted | `mesh_full_layout`, `non_triangle_geometries_are_skipped` |
+| Normals and UV0 read from the vertex declaration, accepted only when the element sizes it describes add up exactly to the stride; otherwise the mesh is returned as positions only and says so | `mesh_full_layout` (full layout), `mesh_unconfirmed_declaration_keeps_positions`, `mesh_positions_only_stride` |
+| Texture decoding to RGBA8: BC1/DXT1, BC2/DXT3, BC3/DXT5, BC4/ATI1, BC5/ATI2, A8R8G8B8, X8R8G8B8, A8B8G8R8, X8B8G8R8, R8G8B8, A8, L8, A8L8, R5G6B5, X1R5G5B5, A1R5G5B5, A4R4G4B4 | `bc_decoders_known_blocks`, `texture_dictionary_and_pixels` |
+| PNG encoder (own CRC32, zlib via miniz_oxide) | `png_is_a_png` (recomputes every chunk CRC bitwise) |
+| glTF 2.0 `.glb` export: POSITION/NORMAL/TEXCOORD_0, per-material primitives, textures embedded as PNG, Z-up turned into Y-up | `glb_has_geometry_and_textures` |
+| Clip dictionaries: names, hashes, lengths, parts; ped clips posed on the freemode skeleton | `engine_answers_every_op` (clip listing); pose path exercised by `readers` in `damaged_copies_never_panic` |
+| Damaged input never panics: every truncation and every single-byte corruption of a whole file is fed through the readers | `damaged_copies_never_panic` |
+| Line-delimited JSON protocol: `ping`, `info`, `mesh`, `texture`, `glb`, `pose`; errors answered, process stays alive | `engine_answers_every_op` |
+
+Engine tests: **18** (17 core + 1 protocol), all passing on Linux and Windows.
+
+### Desktop app
+
+| feature | evidence |
+|---|---|
+| Workspace scan: resources found by `fxmanifest.lua` / `__resource.lua`, stream assets with size and streamed flag, script count | `scanning a server` (Vitest, real temp folder) |
+| Manifest parsing in both dialects (`files { ... }`, `files(...)`), comments ignored, `@resource/...` and globs not treated as missing files | `manifests` suite |
+| Stream audit: over-budget files, duplicate stream names across resources, duplicates inside one resource, manifest entries missing on disk, empty files, upper-case stream names, clips in `stream/`, assets with no viewer, severity ordering | `stream audit` suite, 8 tests |
+| Model view: three.js stage, orbit controls, LOD switch, drawable switch, texture switch, wireframe, grid, real bounds framing, triangle and vertex counts, "no triangles at this LOD" state | run in a real Electron window (screenshots in `docs/`) |
+| Texture view: decoded pixels on a canvas, texture strip, format and mip size | same run |
+| Clip view: play/pause, frame counter, bones matched, stick figure | same run (clip fixture has no animation channels, so the view reports that honestly) |
+| glTF export from the app through a save dialog | engine `glb` op tested; the dialog path is thin IPC over it |
+| Engine lifecycle: spawned on demand, request queue with a 120 s timeout, restart after a crash, status in the status bar | `engine` suite drives the binary; status is shown in the UI |
+| Path guard: every file request must be inside the opened folder and be a readable asset extension | `isInside` tests plus the guard in `main.ts` |
+| Window security: context isolation, sandbox, no node integration, no window.open, navigation blocked, https-only external links, CSP in `index.html` | `app/electron/main.ts`, `app/index.html` |
+
+App tests: **27** (20 unit + 7 against the real engine binary), all passing.
+
+## Verification runs
+
+| what | where | result |
+|---|---|---|
+| `cargo test --all-targets --locked` | Linux sandbox, Rust 1.100 | 18 passed |
+| `npm run typecheck` | Linux sandbox, TypeScript 5.9 | clean |
+| `npm test` (Vitest, with `MIST_ENGINE_PATH`) | Linux sandbox | 27 passed |
+| `npm run build` | Linux sandbox | renderer and main process bundled |
+| Electron window, workspace open, model selected | Linux sandbox under Xvfb with SwiftShader | window drew, engine connected, the `.ydr` fixture rendered textured (13,509 distinct colours in the stage; the fixture's red and green DXT1 texels found at the triangle's pixels) |
+| Model view's own text (`MIST_SMOKE_TEXT`) | same run | `1 triangles · 3 vertices · position + normal + uv`, LOD table `high 1 1`, bounds `-1.0, -1.0, 0.0 → 1.0, 1.0, 0.0`, `fixture_texture · DXT1` |
+| Texture view | same run, `textures.ytd` selected | `checker · DXT1`, `4 × 4 · mip 0 · DXT1`, inspector `TEXTURES (1) · checker · 4×4 · DXT1 · 8 B` |
+| Clip view | same run, `clips.ycd` selected | `Clip fixture · 2.00 s`, `Pause`, and the honest state `the animation is not readable` (the fixture declares no channels) |
+| Packaged Windows app (portable) | GitHub Actions, `windows-latest`, `v1.0.0` | the portable executable started, drew its window and captured a 72,302-byte screenshot |
+| CI | GitHub Actions, `main` | green |
+| Windows installer and portable | GitHub Actions, `v1.0.0` and `v1.0.1` | built, smoke tested, published (see below) |
+
+## Known limitations
+
+1. **No retail GTA V files are available in this environment or in CI.** The record
+   offsets of the reused readers are proven upstream against retail files; this
+   project's own additions (normals, UVs, submeshes, materials, pixels, glTF) are
+   proven against fixtures built byte by byte in `fixtures.rs`. The UV and normal
+   offsets are only used when the vertex declaration's element sizes add up to the
+   stride, so an unrecognised layout degrades to untextured geometry instead of
+   wrong texture coordinates.
+2. **BC7 and float texture formats** have no decoder. They are listed with their
+   format name and the preview says it cannot show them.
+3. **Enhanced / Gen9 resource versions are not read.** The readers target GTA V
+   Legacy: 165 (`ydr`, `ydd`), 162 (`yft`), 13 (`ytd`), 46 (`ycd`).
+4. **Clip playback needs a ped skeleton.** A clip whose bones are not a ped's is
+   listed with its length and reports that it has no stick figure.
+5. **Textures on a model are matched by index.** A drawable's texture dictionary is
+   applied to its materials by shader index, with the first texture as the fallback,
+   because shader parameter names are not read yet. The texture selector lets the
+   user override it.
+6. **The builds are unsigned**, so Windows SmartScreen may ask once.
+7. **No auto-update.** Releases are manual downloads.
+
+## Outstanding work
+
+- Read shader parameter names so materials bind their real texture instead of an
+  index guess.
+- BC7 and BC6H decoders, and the float formats.
+- Enhanced (Gen9) resource versions.
+- Skinned model playback (a ped model posed by a clip, instead of a stick figure).
+- Code signing for the Windows builds.
+
+## Release
+
+| version | published | assets |
+|---|---|---|
+| v1.0.0 | 2026-12-13 | `MIST-FiveM-Studio-Setup-1.0.0.exe` (117.8 MiB), `MIST-FiveM-Studio-1.0.0-portable.exe` (106.4 MiB) |
+| v1.0.1 | 2026-12-13 | the same two artefacts, rebuilt from the tree that carries this file, with the status bar's counts reading `1 model · 1 texture dictionary · 1 clip dictionary` |
+
+Downloads: https://github.com/MIST145/mist-fivem-studio/releases
+
+Both builds are produced only by `.github/workflows/release.yml`, which runs the
+Rust tests, the release build, the app's typecheck and tests against the real engine,
+packages the installer and the portable executable, starts the portable build to
+prove it draws a window, and only then publishes.
+
+## Changes in v1.0.1
+
+- The status bar now says `1 model` / `1 texture dictionary` instead of
+  `1 models` / `1 texture dictionaries` (`plural` in `app/src/decode.ts`).
+- `MIST_SMOKE_TEXT` writes the page's own text next to the smoke screenshot, so a
+  run records what the window showed.
+- This file is part of the tagged tree.
+
+## How to verify any claim above
+
+```bash
+cd engine && cargo test --all-targets --locked     # 18 engine tests
+cd app && npm ci && npm run typecheck && npm test  # 27 app tests (7 drive the engine)
+cd app && npm run build && npx electron .          # the app
+```

@@ -117,3 +117,8 @@ export function formatBytes(bytes: number): string {
 export function formatCount(value: number): string {
   return value.toLocaleString("en-US");
 }
+
+/** `1 model`, `3 models`: a count with its noun in the right number. */
+export function plural(value: number, one: string, many: string): string {
+  return `${formatCount(value)} ${value === 1 ? one : many}`;
+}

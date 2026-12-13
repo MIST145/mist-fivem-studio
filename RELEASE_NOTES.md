@@ -1,30 +1,47 @@
-## MIST FiveM Studio 1.0.0
+## MIST FiveM Studio v1.0.1
 
-The first release: a Windows workspace and asset viewer for FiveM development.
+A Windows workspace for FiveM developers with a real GTA V asset viewer: `.ydr`,
+`.yft`, `.ydd`, `.ytd` and `.ycd` files are decoded from their binary form and drawn
+with three.js. Nothing in the viewer is simulated: the geometry comes from the
+vertex and index buffers in the file, the textures from the file's own DXT blocks,
+and the clips from the file's animation channels.
 
-### What you can do
+### Downloads
 
-- Open a server folder and browse every resource and stream file it contains.
-- Open `.ydr`, `.yft` and `.ydd` models: every LOD, real decoded geometry with
-  normals and UVs, embedded textures applied, shader counts, bounds, wireframe.
-- Open `.ytd` texture dictionaries: decode BC1, BC2, BC3, BC4, BC5 and the
-  uncompressed formats, browse them as a strip.
-- Open `.ycd` clip dictionaries: list the clips and play a ped clip on the
-  freemode skeleton.
-- Export any LOD as a `.glb` with its textures embedded as PNG.
-- Run the stream audit: over-budget files, duplicate stream names, manifest
-  entries missing on disk, empty files, upper-case stream names, clips in
-  `stream/`.
+| file | what it is |
+|---|---|
+| `MIST-FiveM-Studio-Setup-1.0.1.exe` | Windows x64 installer (choose the folder, desktop and Start menu shortcuts) |
+| `MIST-FiveM-Studio-1.0.1-portable.exe` | Windows x64 portable build, no installation |
 
-### Install
+### What it does
 
-- `MIST-FiveM-Studio-Setup-1.0.0.exe` installs per user and can choose its folder.
-- `MIST-FiveM-Studio-1.0.0-portable.exe` runs without installing.
+- **Workspace**: open a server folder, every resource is found through its
+  `fxmanifest.lua` or `__resource.lua`, with its streamed assets, sizes and scripts.
+- **Model viewer**: LOD switching, drawable switching, texture switching, wireframe,
+  grid, real bounds framing, triangle and vertex counts, and the vertex layout it
+  managed to read.
+- **Texture viewer**: decoded pixels, mip sizes, format, and the whole dictionary.
+- **Clip viewer**: clip names, lengths, parts, and ped clips played on the freemode
+  skeleton.
+- **Stream audit**: files over the memory budget, names streamed twice, duplicates
+  inside one resource, manifest entries missing on disk, empty files, upper-case
+  stream names, clips in `stream/`, assets the viewer cannot open.
+- **glTF export**: any model as `.glb` with its textures embedded as PNG.
 
-Windows 10/11 x64. The builds are unsigned, so SmartScreen may ask once.
+### Changes since v1.0.0
 
-### Notes
+- Status bar counts read `1 model · 1 texture dictionary · 1 clip dictionary`.
+- The smoke test now records the window's own text, not only a screenshot.
+- `PROJECT_STATUS.md` ships in the tagged tree.
 
-- Encrypted (Asset Escrow) files are named, never read.
-- BC7 and float texture formats are listed but have no preview yet.
-- GTA V Legacy resource versions are read (165, 162, 13, 46).
+### Known limitations
+
+Retail GTA V files are not part of this repository or its CI, so the readers are
+verified against fixtures built byte by byte and against the upstream project's
+record offsets, which were proven on retail files. BC7 textures, Gen9 resources,
+shader parameter names and skinned model playback are not implemented yet; the full
+list is in `PROJECT_STATUS.md`. The builds are unsigned, so Windows SmartScreen may
+ask once.
+
+Licences and notices: `LICENSE`, `THIRD_PARTY_NOTICES.md`. Parts of the asset engine
+are derived from [cfx-lua-ls](https://github.com/TGIANN/cfx-lua-ls) (MIT).

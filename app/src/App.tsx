@@ -6,7 +6,7 @@ import { AssetView } from "./components/AssetView";
 import { Inspector } from "./components/Inspector";
 import { AuditPanel } from "./components/AuditPanel";
 import { Welcome } from "./components/Welcome";
-import { formatBytes, formatCount } from "./decode";
+import { formatBytes, formatCount, plural } from "./decode";
 
 export function App() {
   const [workspace, setWorkspace] = useState<WorkspaceInfo | null>(null);
@@ -224,8 +224,9 @@ export function App() {
         <span className="statusbar-spacer" />
         {counts && (
           <span>
-            {formatCount(counts.models)} models · {formatCount(counts.textures)} texture dictionaries ·{" "}
-            {formatCount(counts.clips)} clip dictionaries
+            {plural(counts.models, "model", "models")} ·{" "}
+            {plural(counts.textures, "texture dictionary", "texture dictionaries")} ·{" "}
+            {plural(counts.clips, "clip dictionary", "clip dictionaries")}
           </span>
         )}
       </footer>

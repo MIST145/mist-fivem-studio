@@ -60,14 +60,24 @@ function createWindow(): void {
   if (shot) {
     window.webContents.once("did-finish-load", () => {
       setTimeout(() => {
-        window?.webContents
-          .capturePage()
-          .then((image) => {
+        void (async () => {
+          try {
+            const image = await window!.webContents.capturePage();
             writeFileSync(shot, image.toPNG());
+            // The page's own words, so a run proves what it showed and not
+            // only that it drew something (`MIST_SMOKE_TEXT`).
+            const text = process.env.MIST_SMOKE_TEXT;
+            if (text) {
+              const body = await window!.webContents.executeJavaScript("document.body.innerText");
+              writeFileSync(text, String(body));
+            }
             console.log(`[smoke] wrote ${shot}`);
-          })
-          .catch((error) => console.error("[smoke]", error))
-          .finally(() => app.quit());
+          } catch (error) {
+            console.error("[smoke]", error);
+          } finally {
+            app.quit();
+          }
+        })();
       }, Number(process.env.MIST_SMOKE_DELAY ?? 6000));
     });
   }
