@@ -165,6 +165,7 @@ simply the wrong texture. v1.1.0 asks the file that knows.
 |---|---|---|
 | v1.0.0 | 2026-12-13 | `MIST-FiveM-Studio-Setup-1.0.0.exe` (117.8 MiB), `MIST-FiveM-Studio-1.0.0-portable.exe` (106.4 MiB) |
 | v1.0.1 | 2026-12-13 | the same two artefacts, rebuilt from the tree that carries this file, with the status bar's counts reading `1 model · 1 texture dictionary · 1 clip dictionary` |
+| v1.1.0 | 2026-12-14 | `MIST-FiveM-Studio-Setup-1.1.0.exe` (117.0 MiB), `MIST-FiveM-Studio-1.1.0-portable.exe` (106.4 MiB); 21 engine and 38 app tests green on `windows-latest`, the portable build started and captured a 78,968-byte screenshot before publishing |
 
 Downloads: https://github.com/MIST145/mist-fivem-studio/releases
 
