@@ -1,4 +1,4 @@
-<p align="center"><img src="app/build/icon-256_.png" width="96" alt=""></p>
+<p align="center"><img src="app/build/icon-banner.png" width="96" alt=""></p>
 
 <h1 align="center">MIST FiveM Studio</h1>
 
