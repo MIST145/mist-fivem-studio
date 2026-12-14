@@ -16,7 +16,7 @@
   <a href="#build-it-yourself">Build</a>
 </p>
 
-![The studio on start](docs/screenshot-welcome.png)
+![The studio on start](docs/screenshot-start.png)
 
 ![A model open in the viewer: real geometry, its own texture, engine connected](docs/screenshot-model.png)
 
