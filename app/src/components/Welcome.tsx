@@ -1,4 +1,5 @@
 import type { WorkspaceInfo } from "../../shared/types";
+import banner from "../assets/banner.png";
 
 interface Props {
   workspace: WorkspaceInfo | null;
@@ -10,6 +11,7 @@ export function Welcome({ workspace, onOpen, onAudit }: Props) {
   return (
     <div className="welcome">
       <div className="welcome-card">
+        <img className="welcome-banner" src={banner} alt="MIST FiveM Studio: develop, analyze, visualize" />
         <p className="eyebrow">GTA V / FiveM asset studio</p>
         <h1>Look inside your stream files</h1>
         <p className="lede">

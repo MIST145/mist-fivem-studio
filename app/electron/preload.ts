@@ -15,6 +15,25 @@ const api: MistApi = {
   audit: (root) => ipcRenderer.invoke("workspace:audit", root),
   archetypes: () => ipcRenderer.invoke("workspace:archetypes"),
   texturesFor: (filePath) => ipcRenderer.invoke("asset:textures", filePath),
+  photos: (options) => ipcRenderer.invoke("photo:run", options),
+  cancelPhotos: () => ipcRenderer.invoke("photo:cancel"),
+  choosePhotoFolder: () => ipcRenderer.invoke("photo:folder"),
+  onPhotoProgress: (handler) => {
+    const listener = (_event: unknown, progress: Parameters<typeof handler>[0]) => handler(progress);
+    ipcRenderer.on("photo:progress", listener);
+    return () => {
+      ipcRenderer.removeListener("photo:progress", listener);
+    };
+  },
+  onPhotoLoad: (handler) => {
+    const listener = (_event: unknown, target: Parameters<typeof handler>[0]) => handler(target);
+    ipcRenderer.on("photo:load", listener);
+    return () => {
+      ipcRenderer.removeListener("photo:load", listener);
+    };
+  },
+  photoFrame: (dataUrl) => ipcRenderer.send("photo:frame", dataUrl),
+  photoFailed: (reason) => ipcRenderer.send("photo:failed", reason),
   engineStatus: () => ipcRenderer.invoke("engine:status"),
   openExternal: (url) => ipcRenderer.invoke("shell:open", url),
   revealInFolder: (filePath) => ipcRenderer.invoke("shell:reveal", filePath),

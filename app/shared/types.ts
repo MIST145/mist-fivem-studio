@@ -213,6 +213,45 @@ export interface EngineStatus {
 }
 
 /** What the preload bridge gives the page. */
+/** One prop the photographer will render. */
+export interface PhotoTarget {
+  name: string;
+  path: string;
+  relPath: string;
+  drawable: number;
+  lod: number;
+  archetype: string | null;
+  textureDictionary: string | null;
+}
+
+export interface PhotoSkip {
+  name: string;
+  reason: string;
+}
+
+export interface PhotoOptions {
+  outDir: string;
+  size: number;
+  scope: "props" | "models";
+}
+
+export interface PhotoReport {
+  outDir: string;
+  written: number;
+  failed: PhotoSkip[];
+  skipped: PhotoSkip[];
+  index: string;
+  seconds: number;
+  cancelled: boolean;
+}
+
+export interface PhotoProgress {
+  done: number;
+  total: number;
+  name: string;
+  photo: string;
+}
+
 export interface MistApi {
   pickWorkspace(): Promise<WorkspaceInfo | null>;
   openWorkspace(root: string): Promise<WorkspaceInfo>;
@@ -230,5 +269,13 @@ export interface MistApi {
   revealInFolder(path: string): Promise<void>;
   /** A file to open on start, from `MIST_SMOKE_ASSET` (diagnostics only). */
   startAsset(): Promise<string | null>;
+  photos(options: PhotoOptions): Promise<PhotoReport>;
+  cancelPhotos(): Promise<void>;
+  choosePhotoFolder(): Promise<string | null>;
+  onPhotoProgress(handler: (progress: PhotoProgress) => void): () => void;
+  /** Photo mode only: the prop to draw, and the answers back to the main process. */
+  onPhotoLoad(handler: (target: PhotoTarget) => void): () => void;
+  photoFrame(dataUrl: string): void;
+  photoFailed(reason: string): void;
   onMenu(action: string, handler: () => void): () => void;
 }

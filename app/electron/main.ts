@@ -8,12 +8,14 @@ import { AssetEngine, engineBinaryPath } from "./engine";
 import { auditWorkspace } from "./audit";
 import { isInside, isReadableAsset, scanWorkspace } from "./workspace";
 import { pickTextureIndex, resolveTexture, textureCandidates } from "./textures";
+import { cancelShoot, choosePhotoFolder, isShooting, runShoot } from "./shoot";
 import type {
   ArchetypeRef,
   AssetInfo,
   AuditReport,
   EngineStatus,
   GlbResult,
+  PhotoOptions,
   ResolvedTexture,
   WorkspaceInfo,
 } from "../shared/types";
@@ -65,6 +67,55 @@ function createWindow(): void {
 
   // A screenshot once the page has drawn (`MIST_SMOKE_SHOT`): the smoke test
   // uses it, and a normal run never sets it.
+  // A whole shoot from the command line (`MIST_SMOKE_SHOOT=<folder>`), so the
+  // photographer can be proved without a person clicking anything.
+  const shoot = process.env.MIST_SMOKE_SHOOT;
+  if (shoot) {
+    window.webContents.once("did-finish-load", () => {
+      setTimeout(() => {
+        void (async () => {
+          try {
+            const current = workspace;
+            if (!current) throw new Error("no workspace");
+            const report = await runShoot(
+              { outDir: shoot, size: 512, scope: process.env.MIST_SMOKE_SCOPE === "models" ? "models" : "props" },
+              {
+                root: current.root,
+                workspace: current,
+                preload: path.join(__dirname, "preload.js"),
+                page: path.join(appRoot, "dist", "index.html"),
+                archetypes: () => archetypesOf(current),
+                info: async (filePath) => (await engine.request("info", { path: filePath })) as AssetInfo,
+              },
+              () => undefined,
+            );
+            console.log(`[shoot] ${JSON.stringify(report)}`);
+          } catch (error) {
+            console.error("[shoot]", error);
+          } finally {
+            app.quit();
+          }
+        })();
+      }, 1500);
+    });
+  }
+
+  // Presses a button by its visible words (`MIST_SMOKE_CLICK`), so a panel can
+  // be proved to open without a person clicking.
+  const click = process.env.MIST_SMOKE_CLICK;
+  if (click) {
+    window.webContents.once("did-finish-load", () => {
+      setTimeout(() => {
+        void window?.webContents
+          .executeJavaScript(
+            `(() => { const b = [...document.querySelectorAll("button")].find((el) => el.innerText.trim().includes(${JSON.stringify(click)})); if (!b) return "no button"; b.click(); return "clicked"; })()`,
+          )
+          .then((answer) => console.log(`[smoke] ${answer} ${click}`))
+          .catch((error) => console.error("[smoke]", error));
+      }, 2500);
+    });
+  }
+
   const shot = process.env.MIST_SMOKE_SHOT;
   if (shot) {
     window.webContents.once("did-finish-load", () => {
@@ -252,6 +303,40 @@ async function archetypesOf(current: WorkspaceInfo): Promise<ArchetypeRef[]> {
   archetypeCache = { key, value: out };
   return out;
 }
+
+ipcMain.handle("photo:run", async (event, options: unknown): Promise<unknown> => {
+  const current = workspace;
+  if (!current) throw new Error("open a server folder first");
+  if (isShooting()) throw new Error("a photo shoot is already running");
+  const asked = (options ?? {}) as Partial<PhotoOptions>;
+  const outDir = typeof asked.outDir === "string" && asked.outDir ? asked.outDir : path.join(current.root, "prop-photos");
+  const size = [512, 1024, 2048].includes(Number(asked.size)) ? Number(asked.size) : 1024;
+  const scope = asked.scope === "models" ? "models" : "props";
+  return runShoot(
+    { outDir, size, scope },
+    {
+      root: current.root,
+      workspace: current,
+      preload: path.join(__dirname, "preload.js"),
+      page: path.join(appRoot, "dist", "index.html"),
+      archetypes: () => archetypesOf(current),
+      info: async (filePath) => (await engine.request("info", { path: filePath })) as AssetInfo,
+    },
+    (progress) => {
+      if (!event.sender.isDestroyed()) event.sender.send("photo:progress", progress);
+    },
+  );
+});
+
+ipcMain.handle("photo:cancel", () => {
+  cancelShoot();
+});
+
+ipcMain.handle("photo:folder", async () => {
+  const current = workspace;
+  const chosen = await choosePhotoFolder(window, current ? path.join(current.root, "prop-photos") : app.getPath("pictures"));
+  return chosen;
+});
 
 ipcMain.handle("workspace:archetypes", async (): Promise<ArchetypeRef[]> => {
   const current = workspace;

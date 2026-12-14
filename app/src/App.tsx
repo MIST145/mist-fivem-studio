@@ -6,6 +6,7 @@ import { AssetView } from "./components/AssetView";
 import { Inspector } from "./components/Inspector";
 import { AuditPanel } from "./components/AuditPanel";
 import { Welcome } from "./components/Welcome";
+import { PhotoPanel } from "./components/PhotoPanel";
 import { formatBytes, formatCount, plural } from "./decode";
 
 export function App() {
@@ -17,6 +18,7 @@ export function App() {
   const [archetypes, setArchetypes] = useState<ArchetypeRef[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  const [shooting, setShooting] = useState(false);
   const selectedRef = useRef<AssetFile | null>(null);
   selectedRef.current = selected;
 
@@ -192,6 +194,9 @@ export function App() {
           <button className="button" onClick={() => void runAudit()} disabled={!workspace}>
             Stream audit
           </button>
+          <button className="button" onClick={() => setShooting(true)} disabled={!workspace}>
+            Photograph props
+          </button>
           <button className="button" onClick={() => void exportModel()} disabled={!selected || selected.kind !== "model"}>
             Export glTF
           </button>
@@ -221,6 +226,13 @@ export function App() {
             <AssetView asset={selected} />
           ) : (
             <Welcome workspace={workspace} onOpen={() => void open()} onAudit={() => void runAudit()} />
+          )}
+          {shooting && workspace && (
+            <PhotoPanel
+              workspace={workspace}
+              props={archetypes.filter((a) => a.assetType === "drawable" || a.assetType === "fragment").length}
+              onClose={() => setShooting(false)}
+            />
           )}
           {busy && <div className="busy">{busy}</div>}
           {error && (

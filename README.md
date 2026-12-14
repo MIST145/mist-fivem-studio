@@ -41,6 +41,12 @@ it has one. When it does not, the studio follows the archetype in the workspace'
 elsewhere in the workspace, and says which of those it used under the viewport. The
 picker lists every candidate, so a wrong guess is one click from right.
 
+**Prop photography.** One click renders every prop to PNG: framed to its own
+bounds from three-quarters, textured with the dictionary it resolves to, plus an
+`index.json` and `index.csv` naming each file, its archetype and its dictionary.
+A shoot runs in a window of its own, reports progress, and can be stopped; the
+photos are the viewer's own pixels, read back from its canvas, not a screen grab.
+
 **Props by name.** `.ytyp` files are read in both forms in the wild: the XML meta
 FiveM loads and the binary resource the game archives hold. The Props list shows
 every archetype with its asset type and texture dictionary, and opens the drawable
@@ -141,7 +147,7 @@ fixtures/                       stream files built by this project, for the test
 |---|---|---|
 | `cargo test` (core) | 20 | page flags, classification, every skip reason, bounds-checked pointers, full and unconfirmed vertex layouts, skipped geometries, texture dictionaries, BC decoders, PNG chunk CRCs, glTF structure and Y-up conversion, XML and binary map types, damaged copies of a whole file |
 | `cargo test` (CLI) | 1 | the real binary answering `ping`, `info`, `mesh`, `texture`, `glb` and errors over the line protocol |
-| `npm test` | 38 | manifest dialects, workspace scanning, audit rules, base64 decoding, the texture resolution chain, texture choice inside a dictionary, and the engine contract against the real binary |
+| `npm test` | 47 | manifest dialects, workspace scanning, audit rules, base64 decoding, the texture resolution chain, texture choice inside a dictionary, the photo plan and its file names, and the engine contract against the real binary |
 
 ## Known limits
 

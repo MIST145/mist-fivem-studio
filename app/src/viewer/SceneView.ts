@@ -24,8 +24,16 @@ export class SceneView {
   private readonly clock = new THREE.Clock();
   private animation = 0;
 
-  constructor(private readonly canvas: HTMLCanvasElement) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
+  constructor(
+    private readonly canvas: HTMLCanvasElement,
+    options: { preserveDrawingBuffer?: boolean } = {},
+  ) {
+    this.renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: true,
+      alpha: false,
+      preserveDrawingBuffer: options.preserveDrawingBuffer === true,
+    });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -144,6 +152,32 @@ export class SceneView {
         if (material instanceof THREE.MeshStandardMaterial) material.wireframe = on;
       }
     });
+  }
+
+  /**
+   * Puts the camera where a product photo would be: fitted to the model's own
+   * bounds, from three-quarters, so every prop fills the frame the same way.
+   */
+  frameModel(): void {
+    const box = new THREE.Box3().setFromObject(this.stage);
+    if (box.isEmpty()) return;
+    const size = box.getSize(new THREE.Vector3());
+    const centre = box.getCenter(new THREE.Vector3());
+    const radius = Math.max(size.length() / 2, 0.001);
+    const distance = (radius / Math.sin((this.camera.fov * Math.PI) / 360)) * 1.18;
+    const direction = new THREE.Vector3(0.72, 0.5, 1).normalize();
+    this.camera.position.copy(centre).addScaledVector(direction, distance);
+    this.camera.near = Math.max(distance / 2000, 0.01);
+    this.camera.far = distance * 8;
+    this.camera.updateProjectionMatrix();
+    this.controls.target.copy(centre);
+    this.controls.update();
+  }
+
+  /** Draws one frame now, for a capture that cannot wait for the next tick. */
+  renderNow(): void {
+    this.controls.update();
+    this.renderer.render(this.scene, this.camera);
   }
 
   setGrid(on: boolean): void {
