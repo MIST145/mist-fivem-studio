@@ -15,7 +15,16 @@ function model(relPath: string, ext = "ydr"): AssetFile {
 }
 
 function archetype(name: string, assetName: string | null, dictionary: string | null, assetType = "drawable"): ArchetypeRef {
-  return { name, assetName, textureDictionary: dictionary, assetType, file: "/server/types.ytyp", resource: "props" };
+  return {
+    name,
+    assetName,
+    textureDictionary: dictionary,
+    clipDictionary: null,
+    drawableDictionary: null,
+    assetType,
+    file: "/server/types.ytyp",
+    resource: "props",
+  };
 }
 
 describe("photo planning", () => {
