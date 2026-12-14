@@ -1,0 +1,122 @@
+import { describe, expect, it } from "vitest";
+import { pickTextureIndex, resolveTexture, textureCandidates, type ResolveInput } from "../electron/textures";
+import type { ArchetypeRef } from "../shared/types";
+
+const archetype = (over: Partial<ArchetypeRef> = {}): ArchetypeRef => ({
+  name: "prop_bench",
+  assetName: "prop_bench",
+  textureDictionary: "props_shared",
+  clipDictionary: null,
+  drawableDictionary: null,
+  assetType: "drawable",
+  file: "/server/resources/props/props.ytyp",
+  resource: "props",
+  ...over,
+});
+
+const input = (over: Partial<ResolveInput> = {}): ResolveInput => ({
+  assetPath: "/server/resources/props/stream/prop_bench.ydr",
+  embedded: 0,
+  resource: "props",
+  textureFiles: [
+    { path: "/server/resources/props/stream/props_shared.ytd", stem: "props_shared", resource: "props" },
+  ],
+  archetypes: [],
+  ...over,
+});
+
+describe("texture resolution", () => {
+  it("prefers the textures the drawable carries", () => {
+    const answer = resolveTexture(input({ embedded: 2 }));
+    expect(answer.source).toBe("embedded");
+    expect(answer.path).toBe("/server/resources/props/stream/prop_bench.ydr");
+    expect(answer.detail).toContain("2 textures");
+  });
+
+  it("follows the archetype to a dictionary named differently from the model", () => {
+    const answer = resolveTexture(input({ archetypes: [archetype()] }));
+    expect(answer.source).toBe("archetype");
+    expect(answer.path).toBe("/server/resources/props/stream/props_shared.ytd");
+    expect(answer.archetype).toBe("prop_bench");
+    expect(answer.detail).toContain("named by archetype prop_bench");
+  });
+
+  it("prefers the archetype's dictionary inside its own resource", () => {
+    const answer = resolveTexture(
+      input({
+        archetypes: [archetype()],
+        textureFiles: [
+          { path: "/server/resources/other/props_shared.ytd", stem: "props_shared", resource: "other" },
+          { path: "/server/resources/props/stream/props_shared.ytd", stem: "props_shared", resource: "props" },
+        ],
+      }),
+    );
+    expect(answer.path).toBe("/server/resources/props/stream/props_shared.ytd");
+  });
+
+  it("falls back to a dictionary beside the model", () => {
+    const answer = resolveTexture(
+      input({
+        textureFiles: [{ path: "/server/resources/props/stream/prop_bench.ytd", stem: "prop_bench", resource: "props" }],
+      }),
+    );
+    expect(answer.source).toBe("sibling");
+    expect(answer.path).toBe("/server/resources/props/stream/prop_bench.ytd");
+  });
+
+  it("finds a dictionary shipped elsewhere in the workspace", () => {
+    const answer = resolveTexture(
+      input({
+        textureFiles: [{ path: "/server/resources/vehicles/prop_bench.ytd", stem: "prop_bench", resource: "vehicles" }],
+      }),
+    );
+    expect(answer.source).toBe("workspace");
+  });
+
+  it("says what is missing instead of guessing", () => {
+    const answer = resolveTexture(input({ archetypes: [archetype()], textureFiles: [] }));
+    expect(answer.source).toBe("none");
+    expect(answer.path).toBeNull();
+    expect(answer.detail).toContain("props_shared.ytd");
+  });
+
+  it("matches names whatever their case", () => {
+    const answer = resolveTexture(
+      input({
+        assetPath: "/server/resources/props/stream/Prop_Bench.YDR",
+        archetypes: [archetype({ assetName: "PROP_BENCH" })],
+      }),
+    );
+    expect(answer.source).toBe("archetype");
+  });
+
+  it("offers the likely dictionaries first, then the rest of the folder", () => {
+    const candidates = textureCandidates(
+      input({
+        archetypes: [archetype()],
+        textureFiles: [
+          { path: "/server/resources/props/stream/other.ytd", stem: "other", resource: "props" },
+          { path: "/server/resources/props/stream/props_shared.ytd", stem: "props_shared", resource: "props" },
+          { path: "/server/resources/vehicles/far.ytd", stem: "far", resource: "vehicles" },
+        ],
+      }),
+    );
+    expect(candidates.map((c) => c.name)).toEqual(["props_shared.ytd", "other.ytd"]);
+    expect(candidates[0].source).toBe("archetype");
+  });
+});
+
+describe("choosing the texture inside a dictionary", () => {
+  it("takes the one named after the model", () => {
+    expect(pickTextureIndex("prop_bench", ["props_shared_diffuse", "prop_bench"])).toBe(1);
+  });
+
+  it("accepts a name that contains it", () => {
+    expect(pickTextureIndex("prop_bench", ["props_shared", "prop_bench_diffuse"])).toBe(1);
+  });
+
+  it("uses the first texture when nothing matches", () => {
+    expect(pickTextureIndex("prop_bench", ["a", "b"])).toBe(0);
+    expect(pickTextureIndex("prop_bench", [])).toBe(0);
+  });
+});

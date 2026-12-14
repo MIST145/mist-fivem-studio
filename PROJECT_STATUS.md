@@ -1,6 +1,6 @@
 # MIST FiveM Studio — project status
 
-Last updated: 2026-12-13 (v1.0.1).
+Last updated: 2026-12-14 (v1.1.0).
 
 This file records what is built, what is verified, and what is not. A feature is
 listed as done only when a test, a build or a run in this repository proves it.
@@ -18,14 +18,14 @@ should be re-checked against it.
 
 | item | state |
 |---|---|
-| Repository | https://github.com/MIST145/mist-fivem-studio (public, MIT) |
+| Repository | https://github.com/MIST145/mist-fivem-studio (MIT; public at first, set private by the owner on 2026-12-14) |
 | Upstream audited | https://github.com/TGIANN/cfx-lua-ls at `main`, MIT, 5 crates, 77k lines of Rust; its `cfx-lua-assets` crate already reads `RSC7`, drawables, textures and clips |
 | Upstream modified? | No. A fork was not created and nothing was pushed to it. |
 | Engine | `engine/` — Rust workspace, 2 crates, builds `mist-asset-engine` |
 | App | `app/` — Electron 45 + React 19 + TypeScript 5.9 + three.js 0.187 |
 | CI | `.github/workflows/ci.yml` — green on `main` (Rust tests, release build, typecheck, app tests against the real engine, renderer build, Linux packaging check) |
 | Release | `.github/workflows/release.yml` — Windows x64 NSIS installer + portable, packaged-app smoke test, GitHub Release on `v*` |
-| Version | v1.0.1 |
+| Version | v1.1.0 |
 
 ## What was reused, and under what licence
 
@@ -77,13 +77,47 @@ Engine tests: **18** (17 core + 1 protocol), all passing on Linux and Windows.
 
 App tests: **27** (20 unit + 7 against the real engine binary), all passing.
 
+## v1.1.0: props, and the textures they actually use
+
+Until v1.0.1 a model was drawn with whatever dictionary happened to share its index.
+For a prop streamed as `v_ret_fh_bench.ydr` reading `v_ret_furniture.ytd`, that is
+simply the wrong texture. v1.1.0 asks the file that knows.
+
+**What was added**
+
+- `engine/crates/mist-asset-core/src/ytyp.rs`: map types in both forms in the wild,
+  the XML meta FiveM loads and the binary `RSC7` resource. Each archetype carries its
+  name, asset type, asset name, texture / clip / drawable / physics dictionaries,
+  flags, LOD distance and bounds.
+- `app/electron/textures.ts`: the resolution chain, as pure functions.
+  1. the drawable's own embedded dictionary;
+  2. the dictionary the workspace archetype names, preferring the archetype's own
+     resource;
+  3. a `.ytd` beside the model under its name;
+  4. a `.ytd` elsewhere in the workspace;
+  5. otherwise a sentence saying what is missing, and a picker of every candidate.
+- The viewer shows which of those it used under the viewport, and offers every
+  dictionary and every texture in it.
+- A **Props** list in the sidebar, built from the workspace's archetypes: a server
+  spawns `prop_bench`, not `prop_bench.ydr`, so that is how they are listed.
+
+**Evidence**
+
+| claim | evidence |
+|---|---|
+| XML map types are read | Two real `.ytyp` files from public MIT-licensed resources (npwd_props, don-emsprops) parsed with the expected archetype name, texture dictionary, asset type, bounds and LOD distance |
+| Binary map types are read | `ytyp_binary_layout_is_read`, on a resource built byte by byte; a file cut in half is refused rather than guessed (`ytyp_rejects_what_it_cannot_read`) |
+| Nested extension items are not mistaken for archetypes | `ytyp_xml_reads_archetypes` |
+| The chain prefers the archetype over the file name | `textures.test.ts`, 11 tests |
+| The chain is wired to the window, not only to the library | A sandbox run with a prop whose dictionary is named differently: the viewport reads `props_shared.ytd, named by archetype prop_bench.`, the picker offers `props_shared.ytd · 1 · archetype`, and 14,785 red pixels of the dictionary's DXT1 texel land on the model |
+
 ## Verification runs
 
 | what | where | result |
 |---|---|---|
-| `cargo test --all-targets --locked` | Linux sandbox, Rust 1.100 | 18 passed |
+| `cargo test --all-targets --locked` | Linux sandbox, Rust 1.100 | 21 passed |
 | `npm run typecheck` | Linux sandbox, TypeScript 5.9 | clean |
-| `npm test` (Vitest, with `MIST_ENGINE_PATH`) | Linux sandbox | 27 passed |
+| `npm test` (Vitest, with `MIST_ENGINE_PATH`) | Linux sandbox | 38 passed |
 | `npm run build` | Linux sandbox | renderer and main process bundled |
 | Electron window, workspace open, model selected | Linux sandbox under Xvfb with SwiftShader | window drew, engine connected, the `.ydr` fixture rendered textured (13,509 distinct colours in the stage; the fixture's red and green DXT1 texels found at the triangle's pixels) |
 | Model view's own text (`MIST_SMOKE_TEXT`) | same run | `1 triangles · 3 vertices · position + normal + uv`, LOD table `high 1 1`, bounds `-1.0, -1.0, 0.0 → 1.0, 1.0, 0.0`, `fixture_texture · DXT1` |
@@ -108,17 +142,18 @@ App tests: **27** (20 unit + 7 against the real engine binary), all passing.
    Legacy: 165 (`ydr`, `ydd`), 162 (`yft`), 13 (`ytd`), 46 (`ycd`).
 4. **Clip playback needs a ped skeleton.** A clip whose bones are not a ped's is
    listed with its length and reports that it has no stick figure.
-5. **Textures on a model are matched by index.** A drawable's texture dictionary is
-   applied to its materials by shader index, with the first texture as the fallback,
-   because shader parameter names are not read yet. The texture selector lets the
-   user override it.
+5. **Shader parameter names are not read.** Which dictionary a model uses is now
+   settled by its archetype and name, and which texture inside that dictionary by
+   name, but the file's own shader parameters are still not parsed, so a model whose
+   dictionary cannot be found by either route is drawn untextured until the user
+   picks one.
 6. **The builds are unsigned**, so Windows SmartScreen may ask once.
 7. **No auto-update.** Releases are manual downloads.
 
 ## Outstanding work
 
-- Read shader parameter names so materials bind their real texture instead of an
-  index guess.
+- Read shader parameter names, the last step of texture binding.
+- Batch photography: render every prop in the workspace to a folder of PNGs.
 - BC7 and BC6H decoders, and the float formats.
 - Enhanced (Gen9) resource versions.
 - Skinned model playback (a ped model posed by a clip, instead of a stick figure).
@@ -138,6 +173,13 @@ Rust tests, the release build, the app's typecheck and tests against the real en
 packages the installer and the portable executable, starts the portable build to
 prove it draws a window, and only then publishes.
 
+## Changes in v1.1.0
+
+- Map types (`.ytyp`) in XML and binary form, with archetypes, and a Props list.
+- Texture dictionaries are resolved by archetype, then name, then workspace, with
+  the source shown in the viewer and every candidate offered.
+- 11 new app tests and 3 new engine tests; the engine reports version 1.1.0.
+
 ## Changes in v1.0.1
 
 - The status bar now says `1 model` / `1 texture dictionary` instead of
@@ -149,7 +191,7 @@ prove it draws a window, and only then publishes.
 ## How to verify any claim above
 
 ```bash
-cd engine && cargo test --all-targets --locked     # 18 engine tests
-cd app && npm ci && npm run typecheck && npm test  # 27 app tests (7 drive the engine)
+cd engine && cargo test --all-targets --locked     # 21 engine tests
+cd app && npm ci && npm run typecheck && npm test  # 38 app tests (7 drive the engine)
 cd app && npm run build && npx electron .          # the app
 ```

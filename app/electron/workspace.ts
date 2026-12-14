@@ -219,11 +219,30 @@ export function scanWorkspace(root: string): WorkspaceInfo {
 
   const assets = resources.flatMap((r) => r.assets);
   assets.sort((a, b) => a.relPath.localeCompare(b.relPath));
+  // The texture dictionaries and map types the viewer resolves against, kept
+  // as lists so a lookup never has to walk the disk again.
+  const textureFiles: { path: string; stem: string; resource: string }[] = [];
+  const typeFiles: { path: string; resource: string }[] = [];
+  for (const resource of resources) {
+    for (const asset of resource.assets) {
+      if (asset.ext === "ytd") {
+        textureFiles.push({
+          path: asset.path,
+          stem: path.basename(asset.path, path.extname(asset.path)),
+          resource: resource.name,
+        });
+      } else if (asset.ext === "ytyp") {
+        typeFiles.push({ path: asset.path, resource: resource.name });
+      }
+    }
+  }
   return {
     root,
     name: path.basename(root),
     resources: resources.sort((a, b) => a.name.localeCompare(b.name)),
     assets,
+    textureFiles,
+    typeFiles,
     totalBytes: assets.reduce((sum, a) => sum + a.bytes, 0),
     assetBytes: assets.reduce((sum, a) => sum + a.bytes, 0),
     scannedAt: Date.now(),

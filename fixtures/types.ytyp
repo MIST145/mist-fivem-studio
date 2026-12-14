@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CMapTypes>
+  <extensions/>
+  <archetypes>
+    <Item type="CBaseArchetypeDef">
+      <lodDist value="40.00000000"/>
+      <flags value="537001984"/>
+      <bbMin x="-0.5" y="-0.25" z="0.0" />
+      <bbMax x="0.5" y="0.25" z="1.5" />
+      <bsCentre x="0" y="0" z="0.75" />
+      <bsRadius value="0.9" />
+      <hdTextureDist value="5.0"/>
+      <name>prop_fixture</name>
+      <textureDictionary>prop_fixture_tex</textureDictionary>
+      <clipDictionary/>
+      <drawableDictionary/>
+      <physicsDictionary>prop_fixture</physicsDictionary>
+      <assetType>ASSET_TYPE_DRAWABLE</assetType>
+      <assetName>prop_fixture</assetName>
+      <extensions>
+        <Item type="CExtensionDefSpawnPoint">
+          <name>not_an_archetype</name>
+        </Item>
+      </extensions>
+    </Item>
+    <Item type="CBaseArchetypeDef">
+      <lodDist value="120.0"/>
+      <flags value="32"/>
+      <name>prop_fixture_broken</name>
+      <textureDictionary/>
+      <clipDictionary>prop_clips</clipDictionary>
+      <drawableDictionary>prop_dict</drawableDictionary>
+      <physicsDictionary/>
+      <assetType>ASSET_TYPE_FRAGMENT</assetType>
+      <assetName>prop_fixture_broken</assetName>
+    </Item>
+  </archetypes>
+  <name>fixture_types</name>
+  <dependencies/>
+  <compositeEntityTypes/>
+</CMapTypes>

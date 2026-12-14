@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { AssetFile, AssetInfo, DrawableInfo, TextureInfo } from "../../shared/types";
+import type { AssetFile, AssetInfo, DrawableInfo, ResolvedTexture, TextureInfo } from "../../shared/types";
 import { api, reason } from "../api";
 import { decodeMesh, decodePose, decodeTexture, formatBytes, formatCount, type DecodedMesh, type DecodedTexture, type DecodedPose } from "../decode";
 import { SceneView } from "../viewer/SceneView";
@@ -128,9 +128,16 @@ function ModelView({ asset, info, mesh, drawable, lod, onDrawable, onLod }: Mode
   const [textureIndex, setTextureIndex] = useState(0);
   const [wireframe, setWireframe] = useState(false);
   const [grid, setGrid] = useState(true);
+  // Where the textures come from: the model itself, a `.ytd` beside it, or the
+  // dictionary its archetype names. `dictionary` is the file actually read.
+  const [resolved, setResolved] = useState<ResolvedTexture | null>(null);
+  const [dictionary, setDictionary] = useState<string | null>(null);
+  const [dictionaryTextures, setDictionaryTextures] = useState<TextureInfo[]>([]);
 
   const current: DrawableInfo | undefined = info.drawables[drawable];
-  const textures: TextureInfo[] = current?.textures ?? [];
+  const embedded: TextureInfo[] = current?.textures ?? [];
+  const external = dictionary !== null && dictionary !== asset.path;
+  const textures: TextureInfo[] = external ? dictionaryTextures : embedded;
 
   useEffect(() => {
     if (!canvas.current) return;
@@ -157,18 +164,57 @@ function ModelView({ asset, info, mesh, drawable, lod, onDrawable, onLod }: Mode
     view.current?.setGrid(grid);
   }, [grid]);
 
-  useEffect(() => {
-    setTextureIndex(0);
-  }, [asset.path, drawable]);
-
+  // Ask the main process which dictionary belongs to this model.
   useEffect(() => {
     let cancelled = false;
-    if (textures.length === 0) {
-      setTexture(null);
+    setResolved(null);
+    api
+      .texturesFor(asset.path)
+      .then((answer) => {
+        if (cancelled) return;
+        setResolved(answer);
+        setDictionary(answer.path);
+        setTextureIndex(answer.textureIndex);
+      })
+      .catch(() => {
+        if (!cancelled) setResolved(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [asset.path]);
+
+  // The textures inside whichever dictionary is selected.
+  useEffect(() => {
+    let cancelled = false;
+    if (!dictionary || dictionary === asset.path) {
+      setDictionaryTextures([]);
       return;
     }
     api
-      .assetTexture(asset.path, textureIndex, drawable)
+      .assetInfo(dictionary)
+      .then((answer) => {
+        if (!cancelled) setDictionaryTextures(answer.kind === "textures" ? answer.textures : []);
+      })
+      .catch(() => {
+        if (!cancelled) setDictionaryTextures([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [dictionary, asset.path]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!dictionary || textures.length === 0) {
+      setTexture(null);
+      return;
+    }
+    const request =
+      dictionary === asset.path
+        ? api.assetTexture(asset.path, textureIndex, drawable)
+        : api.assetTexture(dictionary, textureIndex);
+    request
       .then((payload) => {
         if (!cancelled) setTexture(decodeTexture(payload));
       })
@@ -178,7 +224,7 @@ function ModelView({ asset, info, mesh, drawable, lod, onDrawable, onLod }: Mode
     return () => {
       cancelled = true;
     };
-  }, [asset.path, drawable, textureIndex, textures.length]);
+  }, [asset.path, dictionary, drawable, textureIndex, textures.length]);
 
   const lods = current?.lods ?? [];
   return (
@@ -207,7 +253,29 @@ function ModelView({ asset, info, mesh, drawable, lod, onDrawable, onLod }: Mode
             ))}
           </select>
         </label>
-        {textures.length > 0 && (
+        {(embedded.length > 0 || (resolved?.candidates.length ?? 0) > 0) && (
+          <label className="control">
+            <span>Textures</span>
+            <select
+              value={dictionary ?? ""}
+              onChange={(event) => {
+                setDictionary(event.target.value || null);
+                setTextureIndex(0);
+              }}
+            >
+              <option value="">No texture</option>
+              {embedded.length > 0 && (
+                <option value={asset.path}>embedded · {embedded.length}</option>
+              )}
+              {(resolved?.candidates ?? []).map((candidate) => (
+                <option key={candidate.path} value={candidate.path}>
+                  {candidate.name} · {candidate.textures} · {candidate.source}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {textures.length > 1 && (
           <label className="control">
             <span>Texture</span>
             <select value={textureIndex} onChange={(event) => setTextureIndex(Number(event.target.value))}>
@@ -228,6 +296,7 @@ function ModelView({ asset, info, mesh, drawable, lod, onDrawable, onLod }: Mode
           <span>Grid</span>
         </label>
         <span className="toolbar-note">
+          {resolved ? `${resolved.detail}. ` : ""}
           {formatCount(mesh.triangles)} triangles · {formatCount(mesh.vertices)} vertices · {mesh.layout.replaceAll("+", " + ")}
           {mesh.skipped > 0 ? ` · ${mesh.skipped} ${mesh.skipped === 1 ? "geometry" : "geometries"} not shown` : ""}
         </span>

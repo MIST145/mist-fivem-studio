@@ -88,10 +88,39 @@ fn drawables_json(r: &Resource, ty: AssetType) -> Vec<Value> {
         .collect()
 }
 
+fn archetype_json(a: &mist_asset_core::ytyp::Archetype) -> Value {
+    json!({
+        "name": a.name,
+        "textureDictionary": a.texture_dictionary,
+        "clipDictionary": a.clip_dictionary,
+        "drawableDictionary": a.drawable_dictionary,
+        "physicsDictionary": a.physics_dictionary,
+        "assetName": a.asset_name,
+        "assetType": a.asset_type,
+        "flags": a.flags,
+        "lodDistance": a.lod_distance,
+        "bounds": a.bounds.map(|(lo, hi)| json!({ "min": lo, "max": hi })),
+    })
+}
+
 fn info(req: &Map<String, Value>) -> Result<Value, String> {
     let path = path_of(req)?;
     let ty = AssetType::from_path(&path).ok_or("not a stream file this engine reads")?;
     let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    // A map types file comes as the XML meta FiveM loads or as a binary
+    // resource, so it is read before the resource check.
+    if ty == AssetType::Ytyp {
+        return Ok(match mist_asset_core::ytyp::read(&bytes) {
+            Some(types) => json!({
+                "kind": "archetypes",
+                "fileBytes": bytes.len(),
+                "format": if mist_asset_core::ytyp::is_xml(&bytes) { "xml" } else { "binary" },
+                "types": types.name,
+                "archetypes": types.archetypes.iter().map(archetype_json).collect::<Vec<_>>(),
+            }),
+            None => json!({ "kind": "unreadable", "reason": "not a map types file this engine reads" }),
+        });
+    }
     let kind = match mist_asset_core::classify(&bytes) {
         Kind::Escrow => json!({ "kind": "escrow", "reason": "encrypted with FiveM Asset Escrow" }),
         Kind::Empty => json!({ "kind": "empty" }),

@@ -7,7 +7,16 @@ import { writeFileSync } from "node:fs";
 import { AssetEngine, engineBinaryPath } from "./engine";
 import { auditWorkspace } from "./audit";
 import { isInside, isReadableAsset, scanWorkspace } from "./workspace";
-import type { AuditReport, EngineStatus, GlbResult, WorkspaceInfo } from "../shared/types";
+import { pickTextureIndex, resolveTexture, textureCandidates } from "./textures";
+import type {
+  ArchetypeRef,
+  AssetInfo,
+  AuditReport,
+  EngineStatus,
+  GlbResult,
+  ResolvedTexture,
+  WorkspaceInfo,
+} from "../shared/types";
 
 const appRoot = path.join(__dirname, "..");
 let window: BrowserWindow | null = null;
@@ -210,6 +219,106 @@ ipcMain.handle("asset:texture", (_event, filePath: unknown, index: unknown, draw
     ...(typeof drawable === "number" ? { drawable } : {}),
   }),
 );
+
+// The archetypes of every `.ytyp` in the workspace, read once and kept until a
+// file changes: a prop is named by its archetype, and the archetype is where its
+// texture dictionary is written down.
+type ArchetypeCache = { key: string; value: ArchetypeRef[] };
+let archetypeCache: ArchetypeCache | null = null;
+
+async function archetypesOf(current: WorkspaceInfo): Promise<ArchetypeRef[]> {
+  const key = `${current.root}|${current.scannedAt}`;
+  if (archetypeCache?.key === key) return archetypeCache.value;
+  const out: ArchetypeRef[] = [];
+  for (const file of current.typeFiles) {
+    try {
+      const info = (await engine.request("info", { path: file.path })) as AssetInfo;
+      for (const archetype of info.kind === "archetypes" ? info.archetypes : []) {
+        out.push({
+          name: archetype.name,
+          assetName: archetype.assetName,
+          textureDictionary: archetype.textureDictionary,
+          clipDictionary: archetype.clipDictionary,
+          drawableDictionary: archetype.drawableDictionary,
+          assetType: archetype.assetType,
+          file: file.path,
+          resource: file.resource,
+        });
+      }
+    } catch {
+      // A file the engine cannot read is not a reason to lose the others.
+    }
+  }
+  archetypeCache = { key, value: out };
+  return out;
+}
+
+ipcMain.handle("workspace:archetypes", async (): Promise<ArchetypeRef[]> => {
+  const current = workspace;
+  if (!current) return [];
+  return archetypesOf(current);
+});
+
+ipcMain.handle("asset:textures", async (_event, filePath: unknown): Promise<ResolvedTexture> => {
+  const current = workspace;
+  const target = guard(filePath);
+  const empty: ResolvedTexture = {
+    path: null,
+    source: "none",
+    detail: "no workspace is open",
+    candidates: [],
+    textureIndex: 0,
+    textureName: null,
+  };
+  if (!current) return empty;
+
+  const info = (await engine.request("info", { path: target })) as AssetInfo;
+  const embedded =
+    info.kind === "model" ? info.drawables.reduce((sum, drawable) => sum + (drawable.textures?.length ?? 0), 0) : 0;
+  const asset = current.assets.find((a) => a.path === target);
+  const resource = asset?.relPath.split("/")[0] ?? "";
+
+  const input = {
+    assetPath: target,
+    embedded,
+    resource,
+    textureFiles: current.textureFiles,
+    archetypes: await archetypesOf(current),
+  };
+  const source = resolveTexture(input);
+
+  // The picker needs a count per dictionary, so each candidate is opened once.
+  const candidates: ResolvedTexture["candidates"] = [];
+  for (const candidate of textureCandidates(input).slice(0, 12)) {
+    try {
+      const dictionary = (await engine.request("info", { path: candidate.path })) as AssetInfo;
+      candidates.push({
+        path: candidate.path,
+        name: candidate.name,
+        source: candidate.source,
+        textures: dictionary.kind === "textures" ? dictionary.textures.length : 0,
+      });
+    } catch {
+      candidates.push({ path: candidate.path, name: candidate.name, source: candidate.source, textures: 0 });
+    }
+  }
+
+  if (!source.path) return { ...source, candidates, textureIndex: 0, textureName: null };
+  if (source.source === "embedded") {
+    return { ...source, candidates, textureIndex: 0, textureName: null };
+  }
+  try {
+    const dictionary = (await engine.request("info", { path: source.path })) as AssetInfo;
+    const names =
+      dictionary.kind === "textures"
+        ? dictionary.textures.map((texture) => texture.name).filter((name): name is string => Boolean(name))
+        : [];
+    const index = pickTextureIndex(path.basename(target, path.extname(target)), names);
+    return { ...source, candidates, textureIndex: index, textureName: names[index] ?? null };
+  } catch {
+    return { ...source, candidates, textureIndex: 0, textureName: null };
+  }
+});
 
 ipcMain.handle("asset:pose", (_event, filePath: unknown, clip: unknown) =>
   engine.request("pose", { path: guard(filePath), clip: typeof clip === "number" ? clip : 0 }),

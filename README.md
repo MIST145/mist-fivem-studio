@@ -20,6 +20,8 @@
 
 ![A model open in the viewer: real geometry, its own texture, engine connected](docs/screenshot-model.png)
 
+![A prop opened from its archetype: the texture dictionary comes from the ytyp](docs/screenshot-props.png)
+
 ## What it does
 
 **Your server, in one window.** Point the studio at a FiveM server folder. It finds
@@ -32,6 +34,17 @@ the file's own counts. Normals and UVs are read from the vertex declaration, and
 declaration is only trusted when the element sizes it describes add up exactly to the
 vertex stride, so a file whose layout cannot be confirmed is shown as flat geometry
 rather than with invented texture coordinates.
+
+**Textures found, not guessed.** A model draws from its own embedded dictionary when
+it has one. When it does not, the studio follows the archetype in the workspace's
+`.ytyp` (`prop_bench` → `props_shared.ytd`), then a `.ytd` beside the file, then one
+elsewhere in the workspace, and says which of those it used under the viewport. The
+picker lists every candidate, so a wrong guess is one click from right.
+
+**Props by name.** `.ytyp` files are read in both forms in the wild: the XML meta
+FiveM loads and the binary resource the game archives hold. The Props list shows
+every archetype with its asset type and texture dictionary, and opens the drawable
+it names.
 
 **Real textures.** `.ytd` dictionaries are decoded from BC1 (DXT1), BC2 (DXT3), BC3
 (DXT5), BC4 (ATI1), BC5 (ATI2) and the uncompressed `D3DFORMAT`s to RGBA, at the
@@ -126,9 +139,9 @@ fixtures/                       stream files built by this project, for the test
 
 | suite | count | covers |
 |---|---|---|
-| `cargo test` (core) | 17 | page flags, classification, every skip reason, bounds-checked pointers, full and unconfirmed vertex layouts, skipped geometries, texture dictionaries, BC decoders, PNG chunk CRCs, glTF structure and Y-up conversion, damaged copies of a whole file |
+| `cargo test` (core) | 20 | page flags, classification, every skip reason, bounds-checked pointers, full and unconfirmed vertex layouts, skipped geometries, texture dictionaries, BC decoders, PNG chunk CRCs, glTF structure and Y-up conversion, XML and binary map types, damaged copies of a whole file |
 | `cargo test` (CLI) | 1 | the real binary answering `ping`, `info`, `mesh`, `texture`, `glb` and errors over the line protocol |
-| `npm test` | 27 | manifest dialects, workspace scanning, audit rules, base64 decoding, and the engine contract against the real binary |
+| `npm test` | 38 | manifest dialects, workspace scanning, audit rules, base64 decoding, the texture resolution chain, texture choice inside a dictionary, and the engine contract against the real binary |
 
 ## Known limits
 
@@ -137,6 +150,9 @@ fixtures/                       stream files built by this project, for the test
   files; this project's tests prove its own additions (normals, UVs, submeshes,
   pixels, glTF) against files it builds itself. A file whose vertex declaration does
   not confirm against its stride is shown untextured and says so.
+- Shader parameter names are not read, so a dictionary is chosen by archetype and
+  name and the texture inside it by name, not by what the shader asks for. The
+  picker covers the difference.
 - BC7 and the float texture formats have no decoder yet; the dictionary lists them
   with their format and the preview says it cannot show them.
 - Enhanced / Gen9 resource versions are not read (the readers target GTA V Legacy

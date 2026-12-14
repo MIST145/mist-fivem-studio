@@ -15,6 +15,7 @@ pub mod gltf;
 pub mod pixels;
 pub mod ycd;
 pub mod ytd;
+pub mod ytyp;
 
 use std::fmt;
 use std::path::Path;

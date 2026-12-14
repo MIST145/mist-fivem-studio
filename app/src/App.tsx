@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { AssetFile, AuditReport, EngineStatus, WorkspaceInfo } from "../shared/types";
+import type { ArchetypeRef, AssetFile, AuditReport, EngineStatus, WorkspaceInfo } from "../shared/types";
 import { api, reason } from "./api";
 import { Sidebar } from "./components/Sidebar";
 import { AssetView } from "./components/AssetView";
@@ -14,6 +14,7 @@ export function App() {
   const [audit, setAudit] = useState<AuditReport | null>(null);
   const [engine, setEngine] = useState<EngineStatus | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [archetypes, setArchetypes] = useState<ArchetypeRef[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const selectedRef = useRef<AssetFile | null>(null);
@@ -88,6 +89,27 @@ export function App() {
   }, []);
 
   const [notice, setNotice] = useState<string | null>(null);
+
+  // Props come from the workspace's ytyp files, read by the engine once per
+  // scan; a workspace without them simply has no Props section.
+  useEffect(() => {
+    if (!workspace) {
+      setArchetypes([]);
+      return;
+    }
+    let cancelled = false;
+    api
+      .archetypes()
+      .then((list) => {
+        if (!cancelled) setArchetypes(list);
+      })
+      .catch(() => {
+        if (!cancelled) setArchetypes([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [workspace]);
   const [pendingStart, setPendingStart] = useState<string | null>(null);
 
   useEffect(() => {
@@ -184,6 +206,15 @@ export function App() {
           onQuery={setQuery}
           onSelect={setSelected}
           counts={counts}
+          archetypes={archetypes}
+          onOpenProp={(archetype) => {
+            const wanted = (archetype.assetName ?? archetype.name).toLowerCase();
+            const match =
+              workspace?.assets.find((asset) => asset.kind === "model" && stemOf(asset.name) === wanted) ??
+              workspace?.assets.find((asset) => asset.kind === "model" && stemOf(asset.name) === archetype.name.toLowerCase());
+            if (match) setSelected(match);
+            else setNotice(`No drawable named ${archetype.assetName ?? archetype.name} is in this workspace.`);
+          }}
         />
         <main className="stage">
           {workspace && selected ? (
@@ -232,4 +263,9 @@ export function App() {
       </footer>
     </div>
   );
+}
+
+/** `prop_bench.ydr` -> `prop_bench`, for matching archetypes to files. */
+function stemOf(name: string): string {
+  return name.replace(/\.[^.]+$/, "").toLowerCase();
 }

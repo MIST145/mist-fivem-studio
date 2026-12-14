@@ -27,6 +27,8 @@ function workspace(resources: ResourceInfo[]): WorkspaceInfo {
     name: "server",
     resources,
     assets,
+    textureFiles: [],
+    typeFiles: [],
     totalBytes: assets.reduce((sum, a) => sum + a.bytes, 0),
     assetBytes: 0,
     scannedAt: Date.now(),

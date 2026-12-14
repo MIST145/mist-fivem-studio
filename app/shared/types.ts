@@ -25,14 +25,63 @@ export interface ResourceInfo {
   scriptFiles: number;
 }
 
+/** One archetype from a `.ytyp`, with the file it came from. */
+export interface ArchetypeRef {
+  name: string;
+  assetName: string | null;
+  textureDictionary: string | null;
+  clipDictionary: string | null;
+  drawableDictionary: string | null;
+  assetType: string;
+  file: string;
+  resource: string;
+}
+
+/** Where a model's textures came from, and which `.ytd` to read. */
+export interface TextureSource {
+  path: string | null;
+  source: "embedded" | "sibling" | "archetype" | "workspace" | "none";
+  detail: string;
+  archetype?: string;
+  dictionary?: string;
+}
+
+/** A texture dictionary the picker can offer. */
+export interface TextureCandidate {
+  path: string;
+  name: string;
+  source: TextureSource["source"];
+  textures: number;
+}
+
+export interface ResolvedTexture extends TextureSource {
+  candidates: TextureCandidate[];
+  textureIndex: number;
+  textureName: string | null;
+}
+
 export interface WorkspaceInfo {
   root: string;
   name: string;
   resources: ResourceInfo[];
   assets: AssetFile[];
+  /** Every `.ytd` in the workspace, for the texture picker. */
+  textureFiles: { path: string; stem: string; resource: string }[];
+  /** Every `.ytyp` in the workspace. */
+  typeFiles: { path: string; resource: string }[];
   totalBytes: number;
   assetBytes: number;
   scannedAt: number;
+}
+
+export interface ArchetypeInfo {
+  name: string;
+  assetName: string | null;
+  textureDictionary: string | null;
+  clipDictionary: string | null;
+  drawableDictionary: string | null;
+  assetType: string;
+  lodDistance: number | null;
 }
 
 export interface TextureInfo {
@@ -71,6 +120,13 @@ export type AssetInfo =
   | { kind: "model"; version: number; fileBytes: number; drawables: DrawableInfo[] }
   | { kind: "textures"; version: number; fileBytes: number; textures: TextureInfo[] }
   | { kind: "clips"; version: number; fileBytes: number; clips: ClipInfo[] }
+  | {
+      kind: "archetypes";
+      fileBytes: number;
+      format: "xml" | "binary";
+      types: string | null;
+      archetypes: ArchetypeInfo[];
+    }
   | { kind: "escrow" | "empty" | "xml" | "unknown" | "unreadable"; reason?: string };
 
 export interface SubMeshInfo {
@@ -167,6 +223,8 @@ export interface MistApi {
   assetPose(path: string, clip: number): Promise<PosePayload>;
   exportGlb(path: string, drawable: number, lod: number): Promise<GlbResult | null>;
   audit(root?: string): Promise<AuditReport>;
+  archetypes(): Promise<ArchetypeRef[]>;
+  texturesFor(assetPath: string): Promise<ResolvedTexture>;
   engineStatus(): Promise<EngineStatus>;
   openExternal(url: string): Promise<void>;
   revealInFolder(path: string): Promise<void>;

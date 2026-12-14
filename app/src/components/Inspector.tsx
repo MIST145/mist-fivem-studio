@@ -150,6 +150,24 @@ export function Inspector({ asset, workspace }: Props) {
         </Section>
       )}
 
+      {info?.kind === "archetypes" && (
+        <Section title={`Archetypes (${info.archetypes.length})`}>
+          <p className="inspector-muted">
+            {info.format} map types{info.types ? ` · ${info.types}` : ""}
+          </p>
+          <ul className="inspector-list">
+            {info.archetypes.slice(0, 200).map((archetype, index) => (
+              <li key={`${archetype.name}:${index}`}>
+                <span>{archetype.name}</span>
+                <span className="inspector-muted">
+                  {archetype.assetType} · {archetype.textureDictionary ?? "no texture dictionary"}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+
       {(info?.kind === "escrow" || info?.kind === "unreadable" || info?.kind === "xml" || info?.kind === "empty") && (
         <p className="inspector-empty">
           {info.kind === "escrow"

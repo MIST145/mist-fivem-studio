@@ -7,7 +7,7 @@
 use super::*;
 use crate::geometry::{self, Layout};
 use crate::pixels::{self, Image};
-use crate::{gltf, ytd};
+use crate::{gltf, ytd, ytyp};
 
 const SYS: u64 = SYSTEM_BASE;
 const GFX: u64 = GRAPHICS_BASE;
@@ -364,7 +364,6 @@ fn texture_dictionary_and_pixels() {
     block.extend_from_slice(&0x07E0u16.to_le_bytes()); // green
     block.extend_from_slice(&0b1110_0100u32.to_le_bytes());
     let mut page = Page::new(0x2000);
-    let gfx = Page::new(0x1000);
     let mut gfx_bytes = vec![0u8; 0x40];
     gfx_bytes[..block.len()].copy_from_slice(&block);
     let pixels_at = 0u64;
@@ -528,4 +527,57 @@ fn asset_types_by_extension() {
     assert_eq!(AssetType::from_path(Path::new("a.ytd")), Some(AssetType::Ytd));
     assert_eq!(AssetType::from_path(Path::new("a.ycd")), Some(AssetType::Ycd));
     assert_eq!(AssetType::from_path(Path::new("a.lua")), None);
+}
+
+#[test]
+fn ytyp_xml_reads_archetypes() {
+    let types = ytyp::read(&fixtures::ytyp_xml()).expect("the meta is readable");
+    assert_eq!(types.name.as_deref(), Some("fixture_types"));
+    assert_eq!(types.archetypes.len(), 2, "a nested extension item is not an archetype");
+
+    let prop = &types.archetypes[0];
+    assert_eq!(prop.name, "prop_fixture");
+    assert_eq!(prop.texture_dictionary.as_deref(), Some("prop_fixture_tex"));
+    assert_eq!(prop.physics_dictionary.as_deref(), Some("prop_fixture"));
+    assert_eq!(prop.asset_name.as_deref(), Some("prop_fixture"));
+    assert_eq!(prop.asset_type, "drawable");
+    assert_eq!(prop.flags, Some(537_001_984));
+    assert_eq!(prop.lod_distance, Some(40.0));
+    let (lo, hi) = prop.bounds.expect("bounds");
+    assert_eq!((lo, hi), ([-0.5, -0.25, 0.0], [0.5, 0.25, 1.5]));
+    assert_eq!(prop.clip_dictionary, None, "an empty tag is no dictionary");
+
+    let broken = &types.archetypes[1];
+    assert_eq!(broken.asset_type, "fragment");
+    assert_eq!(broken.clip_dictionary.as_deref(), Some("prop_clips"));
+    assert_eq!(broken.drawable_dictionary.as_deref(), Some("prop_dict"));
+    assert_eq!(broken.texture_dictionary, None);
+
+    assert_eq!(types.archetype("PROP_FIXTURE").map(|a| a.name.as_str()), Some("prop_fixture"));
+    assert!(types.archetype("nothing").is_none());
+}
+
+#[test]
+fn ytyp_binary_layout_is_read() {
+    let types = ytyp::read(&fixtures::ytyp_binary()).expect("the resource is readable");
+    assert_eq!(types.name.as_deref(), Some("fixture_types"));
+    assert_eq!(types.archetypes.len(), 1);
+    let prop = &types.archetypes[0];
+    assert_eq!(prop.name, "prop_fixture");
+    assert_eq!(prop.texture_dictionary.as_deref(), Some("prop_fixture_tex"));
+    assert_eq!(prop.asset_name.as_deref(), Some("prop_fixture"));
+    assert_eq!(prop.asset_type, "1", "the binary form keeps the enum number");
+    assert_eq!(prop.flags, Some(32));
+    assert_eq!(prop.bounds, Some(([-1.0, -2.0, -3.0], [1.0, 2.0, 3.0])));
+    assert_eq!(prop.clip_dictionary, None, "a null pointer is no dictionary");
+}
+
+#[test]
+fn ytyp_rejects_what_it_cannot_read() {
+    assert!(ytyp::read(b"not a map types file at all").is_none());
+    assert!(ytyp::read(b"<CMapTypes><archetypes/></CMapTypes>").is_none(), "no archetypes");
+    // A resource cut in half is refused, not guessed at.
+    let full = fixtures::ytyp_binary();
+    assert!(ytyp::read(&full[..full.len() / 2]).is_none());
+    assert!(ytyp::read(b"").is_none());
 }

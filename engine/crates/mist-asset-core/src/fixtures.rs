@@ -241,8 +241,176 @@ pub fn ycd() -> Vec<u8> {
 }
 
 /// Every fixture, by file name.
+/// A binary map types file: one archetype naming its texture dictionary.
+pub fn ytyp_binary() -> Vec<u8> {
+    let mut page = Page::new();
+    // CMapTypes: extensions +0x00, archetypes +0x10, name +0x20.
+    let head = page.alloc(0x40, 8);
+    assert_eq!(head, 0);
+    let types_name = page.str("fixture_types");
+    let name = page.str("prop_fixture");
+    let texture = page.str("prop_fixture_tex");
+    let physics = page.str("prop_fixture");
+    let asset = page.str("prop_fixture");
+    let arch = page.alloc(0x80, 8);
+    page.f32(arch + 0x00, 60.0);
+    page.u32(arch + 0x04, 32);
+    page.f32(arch + 0x10, -1.0);
+    page.f32(arch + 0x14, -2.0);
+    page.f32(arch + 0x18, -3.0);
+    page.f32(arch + 0x1C, 1.0);
+    page.f32(arch + 0x20, 2.0);
+    page.f32(arch + 0x24, 3.0);
+    page.u64(arch + 0x40, SYSTEM_BASE + name);
+    page.u64(arch + 0x48, SYSTEM_BASE + texture);
+    page.u64(arch + 0x60, SYSTEM_BASE + physics);
+    page.u32(arch + 0x68, 1);
+    page.u64(arch + 0x70, SYSTEM_BASE + asset);
+    // The array: one pointer, then its count.
+    let list = page.alloc(0x10, 8);
+    page.u64(list, SYSTEM_BASE + arch);
+    page.u16(list + 0x08, 1);
+    page.u64(head + 0x10, SYSTEM_BASE + list);
+    page.u64(head + 0x20, SYSTEM_BASE + types_name);
+    wrap(2, &page, &[])
+}
+
+/// A map types meta as FiveM loads it, with a nested extension item.
+pub fn ytyp_xml() -> Vec<u8> {
+    const XML: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<CMapTypes>
+  <extensions/>
+  <archetypes>
+    <Item type="CBaseArchetypeDef">
+      <lodDist value="40.00000000"/>
+      <flags value="537001984"/>
+      <bbMin x="-0.5" y="-0.25" z="0.0" />
+      <bbMax x="0.5" y="0.25" z="1.5" />
+      <bsCentre x="0" y="0" z="0.75" />
+      <bsRadius value="0.9" />
+      <hdTextureDist value="5.0"/>
+      <name>prop_fixture</name>
+      <textureDictionary>prop_fixture_tex</textureDictionary>
+      <clipDictionary/>
+      <drawableDictionary/>
+      <physicsDictionary>prop_fixture</physicsDictionary>
+      <assetType>ASSET_TYPE_DRAWABLE</assetType>
+      <assetName>prop_fixture</assetName>
+      <extensions>
+        <Item type="CExtensionDefSpawnPoint">
+          <name>not_an_archetype</name>
+        </Item>
+      </extensions>
+    </Item>
+    <Item type="CBaseArchetypeDef">
+      <lodDist value="120.0"/>
+      <flags value="32"/>
+      <name>prop_fixture_broken</name>
+      <textureDictionary/>
+      <clipDictionary>prop_clips</clipDictionary>
+      <drawableDictionary>prop_dict</drawableDictionary>
+      <physicsDictionary/>
+      <assetType>ASSET_TYPE_FRAGMENT</assetType>
+      <assetName>prop_fixture_broken</assetName>
+    </Item>
+  </archetypes>
+  <name>fixture_types</name>
+  <dependencies/>
+  <compositeEntityTypes/>
+</CMapTypes>
+"#;
+    XML.as_bytes().to_vec()
+}
+
+/// A model with no textures of its own: its `.ytd` has to be found by name or
+/// through the archetype, which is what the resolution chain is for.
+pub fn ydr_plain() -> Vec<u8> {
+    let mut page = Page::new();
+    let drawable = page.alloc(0xB0, 16);
+    for (i, v) in [-1.0f32, -1.0, 0.0].into_iter().enumerate() {
+        page.f32(drawable + 0x30 + i as u64 * 4, v);
+    }
+    for (i, v) in [1.0f32, 1.0, 0.0].into_iter().enumerate() {
+        page.f32(drawable + 0x40 + i as u64 * 4, v);
+    }
+    let name = page.str("prop_bench");
+    page.u64(drawable + 0xA8, SYSTEM_BASE + name);
+
+    // A shader group that names no dictionary.
+    let shaders = page.ptrs(&[SYSTEM_BASE]);
+    let group = page.alloc(0x20, 8);
+    page.u64(group + 0x08, 0);
+    page.u64(group + 0x10, SYSTEM_BASE + shaders);
+    page.u16(group + 0x18, 1);
+    page.u64(drawable + 0x10, SYSTEM_BASE + group);
+
+    let vertices: [([f32; 3], [f32; 3], [f32; 2]); 3] = [
+        ([-1.0, -1.0, 0.0], [0.0, 0.0, 1.0], [0.0, 1.0]),
+        ([1.0, -1.0, 0.0], [0.0, 0.0, 1.0], [1.0, 1.0]),
+        ([0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [0.5, 0.0]),
+    ];
+    let mut data = Vec::new();
+    for (p, n, uv) in vertices {
+        for k in 0..3 {
+            data.extend_from_slice(&p[k].to_le_bytes());
+        }
+        for k in 0..3 {
+            data.extend_from_slice(&n[k].to_le_bytes());
+        }
+        for k in 0..2 {
+            data.extend_from_slice(&uv[k].to_le_bytes());
+        }
+    }
+    let vdata = page.alloc(data.len(), 16);
+    page.raw(vdata, &data);
+    let decl = page.alloc(0x10, 8);
+    page.u32(decl, 1);
+    page.u64(decl + 8, 0x466);
+    let vb = page.alloc(0x38, 8);
+    page.u16(vb + 0x08, 32);
+    page.u32(vb + 0x18, 3);
+    page.u64(vb + 0x20, SYSTEM_BASE + vdata);
+    page.u64(vb + 0x30, SYSTEM_BASE + decl);
+    let idx_data = page.alloc(6, 16);
+    page.raw(idx_data, &[0, 0, 1, 0, 2, 0]);
+    let ib = page.alloc(0x18, 8);
+    page.u32(ib + 0x08, 3);
+    page.u64(ib + 0x10, SYSTEM_BASE + idx_data);
+    let geom = page.alloc(0x98, 8);
+    page.u32(geom + 0x10, 0);
+    page.u64(geom + 0x18, SYSTEM_BASE + vb);
+    page.u64(geom + 0x38, SYSTEM_BASE + ib);
+    page.u32(geom + 0x58, 3);
+    page.u32(geom + 0x5C, 1);
+    page.u16(geom + 0x60, 3);
+    page.u16(geom + 0x62, 3);
+    // Arrays carry their count after the pointers, so they are sized for both.
+    let geoms = page.alloc(0x18, 8);
+    page.u64(geoms, SYSTEM_BASE + geom);
+    page.u16(geoms + 0x10, 1);
+    let model = page.alloc(0x20, 8);
+    page.u64(model + 0x08, SYSTEM_BASE + geoms);
+    page.u16(model + 0x10, 1);
+    let models = page.alloc(0x10, 8);
+    page.u64(models, SYSTEM_BASE + model);
+    page.u16(models + 0x08, 1);
+    // A LOD holds the model list; the drawable holds the LOD.
+    let lod = page.alloc(0x10, 8);
+    page.u64(lod, SYSTEM_BASE + models);
+    page.u16(lod + 0x08, 1);
+    page.u64(drawable + 0x50, SYSTEM_BASE + lod);
+    wrap(165, &page, &[])
+}
+
 pub fn all() -> Vec<(&'static str, Vec<u8>)> {
-    vec![("model.ydr", ydr()), ("textures.ytd", ytd()), ("clips.ycd", ycd())]
+    vec![
+        ("model.ydr", ydr()),
+        ("plain.ydr", ydr_plain()),
+        ("textures.ytd", ytd()),
+        ("clips.ycd", ycd()),
+        ("types.ytyp", ytyp_xml()),
+        ("types_binary.ytyp", ytyp_binary()),
+    ]
 }
 
 /// The type of a fixture file name, for readers that need it.
