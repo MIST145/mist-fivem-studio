@@ -110,11 +110,37 @@ export function textureCandidates(input: ResolveInput): { path: string; name: st
   return out;
 }
 
-/** Which texture inside a dictionary belongs to this model. */
+/**
+ * Suffixes that mark a texture as something other than the surface colour: a
+ * normal map, a specular map, a height map, a mask. Painting one of those over a
+ * model is what makes it look wrong, so they are only used when nothing else is
+ * in the dictionary.
+ */
+const NOT_COLOUR = ["_n", "_nh", "_nrm", "_nml", "_s", "_spec", "_h", "_height", "_msk", "_mask", "_e", "_em"];
+
+export function looksLikeColourMap(name: string): boolean {
+  const lower = name.toLowerCase();
+  return !NOT_COLOUR.some((suffix) => lower.endsWith(suffix));
+}
+
+/**
+ * Which texture inside a dictionary belongs to this model. The file's own name
+ * wins, then a name that contains it, then the first texture that is not a
+ * normal or specular map.
+ */
 export function pickTextureIndex(modelStem: string, textureNames: string[]): number {
   const wanted = modelStem.toLowerCase();
-  const exact = textureNames.findIndex((name) => name.toLowerCase() === wanted);
+  const names = textureNames.map((name) => name.toLowerCase());
+  if (names.length === 0) return 0;
+
+  const exact = names.findIndex((name) => name === wanted);
   if (exact >= 0) return exact;
-  const contained = textureNames.findIndex((name) => name.toLowerCase().includes(wanted));
-  return contained >= 0 ? contained : 0;
+
+  const contained = names.findIndex((name) => name.includes(wanted) && looksLikeColourMap(name));
+  if (contained >= 0) return contained;
+
+  const colour = names.findIndex(looksLikeColourMap);
+  if (colour >= 0) return colour;
+
+  return 0;
 }

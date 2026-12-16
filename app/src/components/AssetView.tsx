@@ -169,7 +169,7 @@ function ModelView({ asset, info, mesh, drawable, lod, onDrawable, onLod }: Mode
     let cancelled = false;
     setResolved(null);
     api
-      .texturesFor(asset.path)
+      .texturesFor(asset.path, drawable)
       .then((answer) => {
         if (cancelled) return;
         setResolved(answer);
@@ -182,7 +182,7 @@ function ModelView({ asset, info, mesh, drawable, lod, onDrawable, onLod }: Mode
     return () => {
       cancelled = true;
     };
-  }, [asset.path]);
+  }, [asset.path, drawable]);
 
   // The textures inside whichever dictionary is selected.
   useEffect(() => {
@@ -297,6 +297,11 @@ function ModelView({ asset, info, mesh, drawable, lod, onDrawable, onLod }: Mode
         </label>
         <span className="toolbar-note">
           {resolved ? `${resolved.detail}. ` : ""}
+          {(current?.shaders ?? 0) > 1 && (
+            <span title="A model with several shaders reads several texture dictionaries; the studio binds one texture to all of them for now.">
+              {current!.shaders} shaders ·{" "}
+            </span>
+          )}
           {formatCount(mesh.triangles)} triangles · {formatCount(mesh.vertices)} vertices · {mesh.layout.replaceAll("+", " + ")}
           {mesh.skipped > 0 ? ` · ${mesh.skipped} ${mesh.skipped === 1 ? "geometry" : "geometries"} not shown` : ""}
         </span>

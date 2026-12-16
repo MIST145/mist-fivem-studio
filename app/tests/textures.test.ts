@@ -119,4 +119,20 @@ describe("choosing the texture inside a dictionary", () => {
     expect(pickTextureIndex("prop_bench", ["a", "b"])).toBe(0);
     expect(pickTextureIndex("prop_bench", [])).toBe(0);
   });
+
+  it("never paints a normal or specular map over the model", () => {
+    // The real case: a firework box whose dictionary holds a colour map, a
+    // normal map and a mask. Index 0 was the flat colour map, and the box came
+    // out dark; the texture named after the model is the right one.
+    const names = ["pg_fw_flat_c", "pg_fw_card_n", "pg_fw_celebration_used"];
+    expect(pickTextureIndex("pg_fw_celebration_used", names)).toBe(2);
+  });
+
+  it("prefers a colour map when the model's name matches nothing", () => {
+    expect(pickTextureIndex("prop_bench", ["prop_bench_n", "prop_bench_s", "props_shared"])).toBe(2);
+  });
+
+  it("falls back to the first texture when every name looks like a map", () => {
+    expect(pickTextureIndex("prop_bench", ["prop_bench_n", "prop_bench_s"])).toBe(0);
+  });
 });

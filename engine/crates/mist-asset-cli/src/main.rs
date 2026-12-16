@@ -82,6 +82,7 @@ fn drawables_json(r: &Resource, ty: AssetType) -> Vec<Value> {
                 "lods": lods,
                 "bounds": { "min": lo, "max": hi },
                 "shaders": d.shaders,
+                "shaderNames": d.shader_names,
                 "textures": d.textures.iter().map(texture_json).collect::<Vec<_>>(),
             }))
         })

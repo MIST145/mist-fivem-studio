@@ -106,6 +106,8 @@ export interface DrawableInfo {
   lods: (LodInfo | null)[];
   bounds: { min: [number, number, number]; max: [number, number, number] };
   shaders: number;
+  /** The shaders the file asks for, where their names can be read. */
+  shaderNames?: string[];
   textures: TextureInfo[];
 }
 
@@ -263,7 +265,7 @@ export interface MistApi {
   exportGlb(path: string, drawable: number, lod: number): Promise<GlbResult | null>;
   audit(root?: string): Promise<AuditReport>;
   archetypes(): Promise<ArchetypeRef[]>;
-  texturesFor(assetPath: string): Promise<ResolvedTexture>;
+  texturesFor(assetPath: string, drawable?: number): Promise<ResolvedTexture>;
   engineStatus(): Promise<EngineStatus>;
   openExternal(url: string): Promise<void>;
   revealInFolder(path: string): Promise<void>;

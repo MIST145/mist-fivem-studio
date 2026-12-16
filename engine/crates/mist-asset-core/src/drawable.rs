@@ -40,6 +40,9 @@ pub struct Drawable {
     /// High, medium, low and very low; `None` where the file has no list.
     pub lods: [Option<Lod>; 4],
     pub shaders: u32,
+    /// The shader names the file asks for (`default.sps`, `vehicle_paint1.sps`),
+    /// where they can be read with certainty.
+    pub shader_names: Vec<String>,
     pub textures: Vec<Texture>,
 }
 
@@ -97,6 +100,7 @@ fn drawable_in(r: &Resource, at: u64, budget: &mut usize) -> Option<Drawable> {
     let group = r.u64(at + 0x10)?;
     if group != 0 {
         d.shaders = u32::from(r.u16(group + 0x18)?);
+        d.shader_names = shader_names(r, group).unwrap_or_default();
         let dict = r.u64(group + 0x08)?;
         if dict != 0 {
             d.textures = ytd::textures_at(r, dict)?;
@@ -105,6 +109,38 @@ fn drawable_in(r: &Resource, at: u64, budget: &mut usize) -> Option<Drawable> {
         }
     }
     Some(d)
+}
+
+/// The names of a shader group's shaders.
+///
+/// A shader record's name is a string pointer near its start. Only a string that
+/// ends in `.sps` is accepted, which no other field in these files produces, so a
+/// wrong offset yields nothing instead of a plausible-looking lie.
+fn shader_names(r: &crate::Resource, group: u64) -> Option<Vec<String>> {
+    let array = r.u64(group + 0x10)?;
+    let count = usize::from(r.u16(group + 0x18)?);
+    if count == 0 || count > 64 {
+        return None;
+    }
+    let mut names = Vec::with_capacity(count);
+    for index in 0..count as u64 {
+        let shader = r.u64(array + index * 8)?;
+        let mut found = None;
+        for offset in [0x08u64, 0x10, 0x18] {
+            let Some(pointer) = r.u64(shader + offset) else { continue };
+            if pointer == 0 {
+                continue;
+            }
+            let Some(name) = r.c_str(pointer, 96) else { continue };
+            if name.len() > 4 && name.to_ascii_lowercase().ends_with(".sps") {
+                found = Some(name.into_owned());
+                break;
+            }
+        }
+        let name = found?;
+        names.push(name);
+    }
+    Some(names)
 }
 
 /// The drawable of a `.ydr`.

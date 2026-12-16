@@ -1,6 +1,6 @@
 # MIST FiveM Studio — project status
 
-Last updated: 2026-12-14 (v1.2.0).
+Last updated: 2026-12-16 (v1.2.1).
 
 This file records what is built, what is verified, and what is not. A feature is
 listed as done only when a test, a build or a run in this repository proves it.
@@ -25,7 +25,7 @@ should be re-checked against it.
 | App | `app/` — Electron 45 + React 19 + TypeScript 5.9 + three.js 0.187 |
 | CI | `.github/workflows/ci.yml` — green on `main` (Rust tests, release build, typecheck, app tests against the real engine, renderer build, Linux packaging check) |
 | Release | `.github/workflows/release.yml` — Windows x64 NSIS installer + portable, packaged-app smoke test, GitHub Release on `v*` |
-| Version | v1.2.0 |
+| Version | v1.2.1 |
 
 ## What was reused, and under what licence
 
@@ -123,6 +123,41 @@ simply the wrong texture. v1.1.0 asks the file that knows.
 | Progress, cancel and failures | The panel shows `done of total · name` from the shoot's own events; a prop whose file holds no drawable is skipped with the reason, a frame that never arrives is reported as failed rather than written blank |
 | App icon and page banner | `app/build/icon.ico` is the supplied M mark at seven sizes (16 to 256), `app/src/assets/banner.png` is the supplied MIST banner on the start page |
 
+## v1.2.1: the wrong texture was being chosen
+
+Reported from real use: a prop (`pg_fw_celebration_used.ydr`, three embedded
+textures) drew dark, and a vehicle (`bc_selva.yft`) drew flat grey, while OpenIV
+showed both textured. Two separate causes, both in the choice of texture rather
+than in decoding.
+
+1. **Embedded dictionaries always used texture 0.** The main process returned
+   `textureIndex: 0` for a drawable's own dictionary. For the firework box the
+   first texture is `pg_fw_flat_c`, a flat colour map, so the model was painted
+   with that instead of `pg_fw_celebration_used`. Fixed: the same name-based
+   choice that external dictionaries already had now runs on the drawable's own
+   list, per drawable.
+2. **Nothing avoided normal and specular maps.** The choice fell back to the first
+   texture in the dictionary even when that texture was `_n`, `_nh`, `_s` or a
+   mask. Fixed: `looksLikeColourMap` skips those unless the dictionary holds
+   nothing else, and a texture named after the model always wins.
+
+**Evidence.** A fixture was built with the reported shape: three embedded textures
+named `box_flat_c` (dark), `box_card_n` (blue) and `box_multi` (red), with the model
+called `box_multi`. Run through the real window, the viewport reports
+`box_multi · DXT1` as the chosen texture and draws **35,424 red pixels** on the
+model, where choosing by index drew the dark one. `pickTextureIndex` has three new
+tests for exactly this case.
+
+**Still not right for vehicles.** A `.yft` with several shaders reads several
+dictionaries: OpenIV lists `livery_selva`, `vehshare_worn`, `vehshare_army`,
+`ehshare_truck`, `vehshare` and `bc_selva` for one boat. The studio binds one
+texture to every shader, so a vehicle shows its base colour but not its livery,
+dirt or glass. Fixing that needs the shader parameter list, which is not read yet.
+To make that tractable, the engine now reports **shader names** when they can be
+read with certainty (a string pointer whose value ends in `.sps`; no other field in
+these files produces that, so a wrong offset yields nothing rather than a guess).
+They are shown in the inspector, so the next step can be driven by real data.
+
 ## Verification runs
 
 | what | where | result |
@@ -177,6 +212,7 @@ simply the wrong texture. v1.1.0 asks the file that knows.
 |---|---|---|
 | v1.0.0 | 2026-12-13 | `MIST-FiveM-Studio-Setup-1.0.0.exe` (117.8 MiB), `MIST-FiveM-Studio-1.0.0-portable.exe` (106.4 MiB) |
 | v1.0.1 | 2026-12-13 | the same two artefacts, rebuilt from the tree that carries this file, with the status bar's counts reading `1 model · 1 texture dictionary · 1 clip dictionary` |
+| v1.2.1 | 2026-12-16 | `MIST-FiveM-Studio-Setup-1.2.1.exe` and `MIST-FiveM-Studio-1.2.1-portable.exe`, with the texture choice fixed |
 | v1.2.0 | 2026-12-14 | `MIST-FiveM-Studio-Setup-1.2.0.exe` and `MIST-FiveM-Studio-1.2.0-portable.exe`, with the prop photographer, the new icon and the banner |
 | v1.1.0 | 2026-12-14 | `MIST-FiveM-Studio-Setup-1.1.0.exe` (117.0 MiB), `MIST-FiveM-Studio-1.1.0-portable.exe` (106.4 MiB); 21 engine and 38 app tests green on `windows-latest`, the portable build started and captured a 78,968-byte screenshot before publishing |
 

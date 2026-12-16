@@ -344,7 +344,7 @@ ipcMain.handle("workspace:archetypes", async (): Promise<ArchetypeRef[]> => {
   return archetypesOf(current);
 });
 
-ipcMain.handle("asset:textures", async (_event, filePath: unknown): Promise<ResolvedTexture> => {
+ipcMain.handle("asset:textures", async (_event, filePath: unknown, drawableIndex: unknown): Promise<ResolvedTexture> => {
   const current = workspace;
   const target = guard(filePath);
   const empty: ResolvedTexture = {
@@ -358,8 +358,16 @@ ipcMain.handle("asset:textures", async (_event, filePath: unknown): Promise<Reso
   if (!current) return empty;
 
   const info = (await engine.request("info", { path: target })) as AssetInfo;
-  const embedded =
-    info.kind === "model" ? info.drawables.reduce((sum, drawable) => sum + (drawable.textures?.length ?? 0), 0) : 0;
+  const drawable =
+    info.kind === "model"
+      ? info.drawables[typeof drawableIndex === "number" ? drawableIndex : 0]
+      : undefined;
+  // The drawable's own dictionary, by name, because index 0 of a model that
+  // carries a colour map, a normal map and a mask is often the wrong one.
+  const embeddedNames = (drawable?.textures ?? [])
+    .map((texture) => texture.name)
+    .filter((name): name is string => Boolean(name));
+  const embedded = embeddedNames.length;
   const asset = current.assets.find((a) => a.path === target);
   const resource = asset?.relPath.split("/")[0] ?? "";
 
@@ -390,7 +398,9 @@ ipcMain.handle("asset:textures", async (_event, filePath: unknown): Promise<Reso
 
   if (!source.path) return { ...source, candidates, textureIndex: 0, textureName: null };
   if (source.source === "embedded") {
-    return { ...source, candidates, textureIndex: 0, textureName: null };
+    const stem = path.basename(target, path.extname(target));
+    const index = pickTextureIndex(stem, embeddedNames);
+    return { ...source, candidates, textureIndex: index, textureName: embeddedNames[index] ?? null };
   }
   try {
     const dictionary = (await engine.request("info", { path: source.path })) as AssetInfo;
