@@ -1,6 +1,6 @@
 # MIST FiveM Studio — project status
 
-Last updated: 2026-12-16 (v1.2.1).
+Last updated: 2026-12-16 (v1.2.2).
 
 This file records what is built, what is verified, and what is not. A feature is
 listed as done only when a test, a build or a run in this repository proves it.
@@ -25,7 +25,7 @@ should be re-checked against it.
 | App | `app/` — Electron 45 + React 19 + TypeScript 5.9 + three.js 0.187 |
 | CI | `.github/workflows/ci.yml` — green on `main` (Rust tests, release build, typecheck, app tests against the real engine, renderer build, Linux packaging check) |
 | Release | `.github/workflows/release.yml` — Windows x64 NSIS installer + portable, packaged-app smoke test, GitHub Release on `v*` |
-| Version | v1.2.1 |
+| Version | v1.2.2 |
 
 ## What was reused, and under what licence
 
@@ -111,6 +111,27 @@ simply the wrong texture. v1.1.0 asks the file that knows.
 | The chain prefers the archetype over the file name | `textures.test.ts`, 11 tests |
 | The chain is wired to the window, not only to the library | A sandbox run with a prop whose dictionary is named differently: the viewport reads `props_shared.ytd, named by archetype prop_bench.`, the picker offers `props_shared.ytd · 1 · archetype`, and 14,785 red pixels of the dictionary's DXT1 texel land on the model |
 
+## v1.2.2: a dictionary whose name is not the model's
+
+Reported: "some files have ytd, others also have ytyp or both". The chain stopped at
+the first layout it knew: an embedded dictionary, an archetype-named one, a `.ytd`
+beside the model, or one anywhere with the model's name. A prop whose texture sits in
+`props_shared.ytd`, in a resource with no `.ytyp`, resolved to nothing and drew grey.
+
+**What changed.** When none of those match, the studio opens the dictionaries it can
+reach, resource first, and takes the one that actually contains a texture named after
+the model (`pickDictionaryByContent`). Each dictionary is read once and cached, so a
+folder of props shares the reads. A resource that ships exactly one dictionary uses
+it even when no texture carries the model's name, and the toolbar says which rule
+fired.
+
+**Evidence.** `fixtures/plain.ydr` (no embedded textures) was placed as
+`prop_lamp.ydr` in a resource holding only `shared_tex.ytd`, with no `.ytyp`. Run in
+the real window, the viewport reads `shared_tex.ytd holds a texture called prop_lamp`
+and draws **14,785 red pixels**; before this change the same layout resolved to
+nothing. Three tests cover the lookup, including the case where no dictionary holds
+the name, which must answer nothing rather than guess.
+
 ## v1.2.1: the wrong texture was being chosen
 
 Reported from real use: `pg_fw_celebration_used.ydr` (three embedded textures)
@@ -143,6 +164,27 @@ material next.
 | File names and the index | `photoFileName` and `indexCsv` (3 tests): path characters become `_`, an empty name becomes `prop`, a repeated name gets `_2`, CSV quotes commas |
 | Progress, cancel and failures | The panel shows `done of total · name` from the shoot's own events; a prop whose file holds no drawable is skipped with the reason, a frame that never arrives is reported as failed rather than written blank |
 | App icon and page banner | `app/build/icon.ico` is the supplied M mark at seven sizes (16 to 256), `app/src/assets/banner.png` is the supplied MIST banner on the start page |
+
+## v1.2.2: a dictionary whose name is not the model's
+
+Reported: "some files have ytd, others also have ytyp or both". The chain stopped at
+the first layout it knew: an embedded dictionary, an archetype-named one, a `.ytd`
+beside the model, or one anywhere with the model's name. A prop whose texture sits in
+`props_shared.ytd`, in a resource with no `.ytyp`, resolved to nothing and drew grey.
+
+**What changed.** When none of those match, the studio opens the dictionaries it can
+reach, resource first, and takes the one that actually contains a texture named after
+the model (`pickDictionaryByContent`). Each dictionary is read once and cached, so a
+folder of props shares the reads. A resource that ships exactly one dictionary uses
+it even when no texture carries the model's name, and the toolbar says which rule
+fired.
+
+**Evidence.** `fixtures/plain.ydr` (no embedded textures) was placed as
+`prop_lamp.ydr` in a resource holding only `shared_tex.ytd`, with no `.ytyp`. Run in
+the real window, the viewport reads `shared_tex.ytd holds a texture called prop_lamp`
+and draws **14,785 red pixels**; before this change the same layout resolved to
+nothing. Three tests cover the lookup, including the case where no dictionary holds
+the name, which must answer nothing rather than guess.
 
 ## v1.2.1: the wrong texture was being chosen
 
@@ -233,6 +275,7 @@ They are shown in the inspector, so the next step can be driven by real data.
 |---|---|---|
 | v1.0.0 | 2026-12-13 | `MIST-FiveM-Studio-Setup-1.0.0.exe` (117.8 MiB), `MIST-FiveM-Studio-1.0.0-portable.exe` (106.4 MiB) |
 | v1.0.1 | 2026-12-13 | the same two artefacts, rebuilt from the tree that carries this file, with the status bar's counts reading `1 model · 1 texture dictionary · 1 clip dictionary` |
+| v1.2.2 | 2026-12-16 | `MIST-FiveM-Studio-Setup-1.2.2.exe` and `MIST-FiveM-Studio-1.2.2-portable.exe`, with the dictionary found by its contents |
 | v1.2.1 | 2026-12-16 | `MIST-FiveM-Studio-Setup-1.2.1.exe` and `MIST-FiveM-Studio-1.2.1-portable.exe`, with the texture choice fixed |
 | v1.2.0 | 2026-12-14 | `MIST-FiveM-Studio-Setup-1.2.0.exe` and `MIST-FiveM-Studio-1.2.0-portable.exe`, with the prop photographer, the new icon and the banner |
 | v1.1.0 | 2026-12-14 | `MIST-FiveM-Studio-Setup-1.1.0.exe` (117.0 MiB), `MIST-FiveM-Studio-1.1.0-portable.exe` (106.4 MiB); 21 engine and 38 app tests green on `windows-latest`, the portable build started and captured a 78,968-byte screenshot before publishing |

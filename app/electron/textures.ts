@@ -27,6 +27,28 @@ const stemOf = (file: string) => path.basename(file, path.extname(file));
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 /** The `.ytd` a model should be drawn with, and why. */
+export interface DictionaryCandidate {
+  path: string;
+  names: string[] | null;
+}
+
+/**
+ * The dictionary that actually holds this model's texture, when the file name
+ * says nothing. A prop called `prop_bench` often lives in `props_shared.ytd`, and
+ * a server may ship the dictionary in another resource, so the only reliable
+ * answer is to look inside the files.
+ */
+export function pickDictionaryByContent(candidates: DictionaryCandidate[], stem: string): string | null {
+  const wanted = stem.toLowerCase();
+  const usable = candidates.filter((candidate) => candidate.names && candidate.names.length > 0);
+  const exact = usable.find((candidate) => candidate.names!.some((name) => name.toLowerCase() === wanted));
+  if (exact) return exact.path;
+  const prefixed = usable.find((candidate) =>
+    candidate.names!.some((name) => name.toLowerCase().startsWith(wanted)),
+  );
+  return prefixed ? prefixed.path : null;
+}
+
 export function resolveTexture(input: ResolveInput): TextureSource {
   const stem = stemOf(input.assetPath);
   const folder = path.dirname(input.assetPath);

@@ -107,6 +107,25 @@ fn texture_record(page: &mut Page, at: u64, name: &str, pixels: u64) {
     page.u64(at + 0x70, GRAPHICS_BASE + pixels);
 }
 
+/// A texture dictionary with one 4x4 DXT1 texture, under any name.
+pub fn ytd_named(name: &str) -> Vec<u8> {
+    let mut page = Page::new();
+    let dict = page.alloc(0x40, 8);
+    let tex = page.alloc(0x90, 8);
+    texture_record(&mut page, tex, name, 0);
+    let hashes = page.alloc(4, 4);
+    page.u32(hashes, 0x1234_5678);
+    let tex_list = page.alloc(8, 8);
+    page.u64(tex_list, SYSTEM_BASE + tex);
+    page.u64(dict + 0x20, SYSTEM_BASE + hashes);
+    page.u16(dict + 0x28, 1);
+    page.u64(dict + 0x30, SYSTEM_BASE + tex_list);
+    page.u16(dict + 0x38, 1);
+    let mut graphics = dxt1_block();
+    graphics.resize(0x2000, 0);
+    wrap(13, &page, &graphics)
+}
+
 /// A texture dictionary with one 4x4 DXT1 texture called `checker`.
 pub fn ytd() -> Vec<u8> {
     let mut page = Page::new();
@@ -518,6 +537,7 @@ pub fn all() -> Vec<(&'static str, Vec<u8>)> {
         ("model.ydr", ydr()),
         ("plain.ydr", ydr_plain()),
         ("multi.ydr", ydr_multi()),
+        ("shared_tex.ytd", ytd_named("prop_lamp")),
         ("textures.ytd", ytd()),
         ("clips.ycd", ycd()),
         ("types.ytyp", ytyp_xml()),

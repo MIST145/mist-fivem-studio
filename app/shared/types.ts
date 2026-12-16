@@ -40,7 +40,7 @@ export interface ArchetypeRef {
 /** Where a model's textures came from, and which `.ytd` to read. */
 export interface TextureSource {
   path: string | null;
-  source: "embedded" | "sibling" | "archetype" | "workspace" | "none";
+  source: "embedded" | "sibling" | "archetype" | "workspace" | "content" | "none";
   detail: string;
   archetype?: string;
   dictionary?: string;

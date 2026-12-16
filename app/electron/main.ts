@@ -7,7 +7,7 @@ import { writeFileSync } from "node:fs";
 import { AssetEngine, engineBinaryPath } from "./engine";
 import { auditWorkspace } from "./audit";
 import { isInside, isReadableAsset, scanWorkspace } from "./workspace";
-import { pickTextureIndex, resolveTexture, textureCandidates } from "./textures";
+import { pickDictionaryByContent, pickTextureIndex, resolveTexture, textureCandidates } from "./textures";
 import { cancelShoot, choosePhotoFolder, isShooting, runShoot } from "./shoot";
 import type {
   ArchetypeRef,
@@ -344,6 +344,30 @@ ipcMain.handle("workspace:archetypes", async (): Promise<ArchetypeRef[]> => {
   return archetypesOf(current);
 });
 
+/**
+ * The texture names inside each dictionary, read once and kept. Finding the
+ * dictionary by its contents means opening the files, and a folder of props
+ * shares the same handful of dictionaries.
+ */
+const dictionaryNames = new Map<string, string[]>();
+
+async function namesOf(dictionaryPath: string): Promise<string[]> {
+  const cached = dictionaryNames.get(dictionaryPath);
+  if (cached) return cached;
+  try {
+    const info = (await engine.request("info", { path: dictionaryPath })) as AssetInfo;
+    const names =
+      info.kind === "textures"
+        ? info.textures.map((texture) => texture.name).filter((name): name is string => Boolean(name))
+        : [];
+    dictionaryNames.set(dictionaryPath, names);
+    return names;
+  } catch {
+    dictionaryNames.set(dictionaryPath, []);
+    return [];
+  }
+}
+
 ipcMain.handle("asset:textures", async (_event, filePath: unknown, drawableIndex: unknown): Promise<ResolvedTexture> => {
   const current = workspace;
   const target = guard(filePath);
@@ -393,6 +417,54 @@ ipcMain.handle("asset:textures", async (_event, filePath: unknown, drawableIndex
       });
     } catch {
       candidates.push({ path: candidate.path, name: candidate.name, source: candidate.source, textures: 0 });
+    }
+  }
+
+  // Nothing matched by name: the texture is inside a dictionary called something
+  // else. Look inside the resource's dictionaries first, then the rest of the
+  // workspace, and take the one that actually holds a texture named after this
+  // model.
+  if (!source.path && embedded === 0) {
+    const stem = path.basename(target, path.extname(target));
+    const folder = path.dirname(target);
+    const ordered = [
+      ...current.textureFiles.filter((file) => path.dirname(file.path) === folder),
+      ...current.textureFiles.filter((file) => file.resource === resource && path.dirname(file.path) !== folder),
+      ...current.textureFiles.filter((file) => file.resource !== resource),
+    ].slice(0, 400);
+    const looked: { path: string; names: string[] | null }[] = [];
+    for (const file of ordered) {
+      looked.push({ path: file.path, names: await namesOf(file.path) });
+      const hit = pickDictionaryByContent(looked, stem);
+      if (hit) {
+        const names = looked.find((entry) => entry.path === hit)?.names ?? [];
+        const index = pickTextureIndex(stem, names);
+        return {
+          path: hit,
+          source: "content",
+          detail: `${path.basename(hit)} holds a texture called ${names[index] ?? stem}`,
+          candidates,
+          textureIndex: index,
+          textureName: names[index] ?? null,
+        };
+      }
+    }
+    // A resource that ships a single dictionary almost certainly means it for
+    // its models, even when no texture is named after them.
+    const only = current.textureFiles.filter((file) => file.resource === resource);
+    if (only.length === 1) {
+      const names = await namesOf(only[0].path);
+      if (names.length > 0) {
+        const index = pickTextureIndex(stem, names);
+        return {
+          path: only[0].path,
+          source: "content",
+          detail: `the only dictionary in ${resource}`,
+          candidates,
+          textureIndex: index,
+          textureName: names[index] ?? null,
+        };
+      }
     }
   }
 

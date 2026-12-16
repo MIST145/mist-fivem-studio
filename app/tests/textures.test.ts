@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pickTextureIndex, resolveTexture, textureCandidates, type ResolveInput } from "../electron/textures";
+import { pickDictionaryByContent, pickTextureIndex, resolveTexture, textureCandidates, type ResolveInput } from "../electron/textures";
 import type { ArchetypeRef } from "../shared/types";
 
 const archetype = (over: Partial<ArchetypeRef> = {}): ArchetypeRef => ({
@@ -134,5 +134,25 @@ describe("choosing the texture inside a dictionary", () => {
 
   it("falls back to the first texture when every name looks like a map", () => {
     expect(pickTextureIndex("prop_bench", ["prop_bench_n", "prop_bench_s"])).toBe(0);
+  });
+
+  it("finds the dictionary that holds the texture when its name says nothing", () => {
+    // The reported layout: a prop with no sibling .ytd and no .ytyp, its texture
+    // inside a dictionary called something else.
+    const candidates = [
+      { path: "/s/stream/other.ytd", names: ["other_thing", "other_trim"] },
+      { path: "/s/stream/shared_tex.ytd", names: ["prop_lamp"] },
+    ];
+    expect(pickDictionaryByContent(candidates, "prop_lamp")).toBe("/s/stream/shared_tex.ytd");
+  });
+
+  it("takes a dictionary holding a texture that starts with the model's name", () => {
+    const candidates = [{ path: "/s/a.ytd", names: ["prop_bench_01"] }, { path: "/s/b.ytd", names: ["zzz"] }];
+    expect(pickDictionaryByContent(candidates, "prop_bench")).toBe("/s/a.ytd");
+  });
+
+  it("answers nothing rather than guessing when no dictionary holds the name", () => {
+    const candidates = [{ path: "/s/a.ytd", names: ["a"] }, { path: "/s/b.ytd", names: null }];
+    expect(pickDictionaryByContent(candidates, "prop_bench")).toBeNull();
   });
 });
