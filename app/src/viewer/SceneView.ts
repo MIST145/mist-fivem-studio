@@ -70,7 +70,7 @@ export class SceneView {
   }
 
   /** Replaces what the stage holds with `mesh`, textured by `texture`. */
-  setModel(mesh: DecodedMesh, texture: DecodedTexture | null): void {
+  setModel(mesh: DecodedMesh, textures: (DecodedTexture | null)[] | DecodedTexture | null): void {
     this.clearModel();
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.BufferAttribute(mesh.positions, 3));
@@ -83,25 +83,30 @@ export class SceneView {
     geometry.setIndex(new THREE.BufferAttribute(mesh.indices, 1));
     if (!geometry.getAttribute("normal")) geometry.computeVertexNormals();
 
-    const map = texture ? this.textureOf(texture) : null;
+    // One texture per material: a model whose materials draw different textures
+    // must not have one painted over all of them.
+    const byMaterial = Array.isArray(textures) ? textures : [textures];
+    const materialAt = (index: number) => {
+      const texture = byMaterial[index] ?? byMaterial[0] ?? null;
+      const map = texture ? this.textureOf(texture) : null;
+      return new THREE.MeshStandardMaterial({
+        color: map ? "#ffffff" : "#aab4c2",
+        map,
+        metalness: 0.08,
+        roughness: 0.72,
+        side: THREE.DoubleSide,
+        wireframe: this.wireframe,
+      });
+    };
     const group = new THREE.Group();
-    const base = new THREE.MeshStandardMaterial({
-      color: map ? "#ffffff" : "#aab4c2",
-      map,
-      metalness: 0.08,
-      roughness: 0.72,
-      side: THREE.DoubleSide,
-      wireframe: this.wireframe,
-    });
+    const base = materialAt(0);
     if (mesh.submeshes.length > 0) {
       for (const sub of mesh.submeshes) {
         if (sub.indexCount === 0) continue;
         geometry.addGroup(sub.indexStart, sub.indexCount, sub.material);
       }
       const count = Math.max(...mesh.submeshes.map((s) => s.material)) + 1;
-      const materials = Array.from({ length: count }, (_, i) =>
-        i === 0 ? base : (base.clone() as THREE.MeshStandardMaterial),
-      );
+      const materials = Array.from({ length: count }, (_, i) => (i === 0 ? base : materialAt(i)));
       group.add(new THREE.Mesh(geometry, materials));
     } else {
       group.add(new THREE.Mesh(geometry, base));

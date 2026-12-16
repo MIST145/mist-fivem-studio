@@ -58,6 +58,31 @@ export interface ResolvedTexture extends TextureSource {
   candidates: TextureCandidate[];
   textureIndex: number;
   textureName: string | null;
+  /** Every texture the model can draw from, and what each material draws with. */
+  set: TextureSet | null;
+}
+
+/** One texture, and the dictionary it came out of. */
+export interface TextureRef {
+  name: string;
+  dictionary: string;
+  index: number;
+  embedded: boolean;
+}
+
+/** What one material draws with, and why. */
+export interface MaterialBinding {
+  material: number;
+  texture: TextureRef | null;
+  normal: TextureRef | null;
+  reason: string;
+}
+
+export interface TextureSet {
+  pool: TextureRef[];
+  materials: MaterialBinding[];
+  collisions: { name: string; kept: string; dropped: string }[];
+  missing: string[];
 }
 
 export interface WorkspaceInfo {
@@ -106,8 +131,9 @@ export interface DrawableInfo {
   lods: (LodInfo | null)[];
   bounds: { min: [number, number, number]; max: [number, number, number] };
   shaders: number;
-  /** The shaders the file asks for, where their names can be read. */
-  shaderNames?: string[];
+  /** One entry per shader: its name, the embedded textures it points at, and the
+   *  texture names it refers to. */
+  shaderInfo?: { name: string | null; textures: number[]; names: string[] }[];
   textures: TextureInfo[];
 }
 
@@ -265,7 +291,7 @@ export interface MistApi {
   exportGlb(path: string, drawable: number, lod: number): Promise<GlbResult | null>;
   audit(root?: string): Promise<AuditReport>;
   archetypes(): Promise<ArchetypeRef[]>;
-  texturesFor(assetPath: string, drawable?: number): Promise<ResolvedTexture>;
+  texturesFor(assetPath: string, drawable?: number, materials?: number): Promise<ResolvedTexture>;
   engineStatus(): Promise<EngineStatus>;
   openExternal(url: string): Promise<void>;
   revealInFolder(path: string): Promise<void>;

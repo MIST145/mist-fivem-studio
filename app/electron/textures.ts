@@ -5,7 +5,7 @@
 // `v_ret_fh_bench.ydr` may read `v_ret_furniture.ytd`. The archetype in the
 // `.ytyp` is the only place that says so, which is why it is asked first.
 import path from "node:path";
-import type { ArchetypeRef, TextureSource } from "../shared/types";
+import type { ArchetypeRef, MaterialBinding, TextureRef, TextureSource } from "../shared/types";
 
 export interface TextureFile {
   path: string;
@@ -165,4 +165,105 @@ export function pickTextureIndex(modelStem: string, textureNames: string[]): num
   if (colour >= 0) return colour;
 
   return 0;
+}
+
+export interface PoolSource {
+  dictionary: string;
+  embedded: boolean;
+  names: string[];
+}
+
+/**
+ * Every texture a model can draw from, from its own dictionary and from every
+ * external one that was resolved, in that order. The first dictionary to hold a
+ * name wins, and the loser is reported, so the choice is never arbitrary.
+ */
+export function buildPool(sources: PoolSource[]): {
+  pool: TextureRef[];
+  collisions: { name: string; kept: string; dropped: string }[];
+} {
+  const pool: TextureRef[] = [];
+  const collisions: { name: string; kept: string; dropped: string }[] = [];
+  const seen = new Map<string, TextureRef>();
+  for (const source of sources) {
+    source.names.forEach((name, index) => {
+      const key = name.toLowerCase();
+      const existing = seen.get(key);
+      if (existing) {
+        if (existing.dictionary !== source.dictionary) {
+          collisions.push({ name, kept: existing.dictionary, dropped: source.dictionary });
+        }
+        return;
+      }
+      const ref: TextureRef = {
+        name,
+        dictionary: source.dictionary,
+        index,
+        embedded: source.embedded,
+      };
+      seen.set(key, ref);
+      pool.push(ref);
+    });
+  }
+  return { pool, collisions };
+}
+
+export interface AssignInput {
+  /** How many materials the mesh has. */
+  materials: number;
+  pool: TextureRef[];
+  stem: string;
+  shaderInfo?: { name: string | null; textures: number[]; names: string[] }[];
+}
+
+/**
+ * What each material draws with.
+ *
+ * The file is asked first: a shader that points at one of the drawable's own
+ * textures settles it, and a shader that names a texture settles it when that
+ * name exists in the pool. Only then does the model's name decide, and only for
+ * the material that has nothing else. A material that cannot be settled says so
+ * instead of borrowing another material's texture.
+ */
+export function assignMaterials(input: AssignInput): MaterialBinding[] {
+  const embedded = input.pool.filter((entry) => entry.embedded);
+  const byName = new Map(input.pool.map((entry) => [entry.name.toLowerCase(), entry]));
+  const bindings: MaterialBinding[] = [];
+
+  for (let material = 0; material < Math.max(input.materials, 1); material++) {
+    const shader = input.shaderInfo?.[material];
+    let texture: TextureRef | null = null;
+    let reason = "";
+
+    const pointed = shader?.textures?.find((index) => index < embedded.length);
+    if (pointed !== undefined) {
+      texture = embedded[pointed];
+      reason = `shader ${material} points at it`;
+    }
+    if (!texture) {
+      for (const name of shader?.names ?? []) {
+        const found = byName.get(name.toLowerCase());
+        if (found) {
+          texture = found;
+          reason = `shader ${material} names it`;
+          break;
+        }
+      }
+    }
+    if (!texture && material === 0 && input.pool.length > 0) {
+      const index = pickTextureIndex(input.stem, input.pool.map((entry) => entry.name));
+      texture = input.pool[index] ?? null;
+      reason = "named after the model";
+    }
+    if (!texture) {
+      reason = shader?.names?.length
+        ? `none of ${shader.names.join(", ")} is in the dictionaries`
+        : "no texture is named for this material";
+    }
+
+    const normalName = texture ? `${texture.name}_n`.toLowerCase() : "";
+    const normal = normalName ? (byName.get(normalName) ?? null) : null;
+    bindings.push({ material, texture, normal, reason });
+  }
+  return bindings;
 }

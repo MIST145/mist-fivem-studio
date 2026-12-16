@@ -70,10 +70,15 @@ export function Inspector({ asset, workspace }: Props) {
                   <span>{drawable.name ?? `drawable ${index}`}</span>
                   <span>{drawable.shaders} shaders</span>
                 </div>
-                {drawable.shaderNames && drawable.shaderNames.length > 0 && (
+                {(drawable.shaderInfo?.length ?? 0) > 0 && (
                   <div className="inspector-row inspector-muted">
                     <span>Shaders</span>
-                    <span>{drawable.shaderNames.join(", ")}</span>
+                    <span>
+                      {drawable.shaderInfo!
+                        .map((shader) => shader.name ?? "unnamed")
+                        .filter((name, index, all) => all.indexOf(name) === index)
+                        .join(", ")}
+                    </span>
                   </div>
                 )}
                 <table className="mini">

@@ -129,12 +129,23 @@ impl Texture {
 /// The textures of the dictionary at `at` (`SYSTEM_BASE` for a `.ytd`), or
 /// `None` when it is not readable.
 pub fn textures_at(r: &Resource, at: u64) -> Option<Vec<Texture>> {
+    Some(texture_slots_at(r, at)?.into_iter().map(|(_, t)| t).collect())
+}
+
+/// The textures of a dictionary with the address of each record, so a shader
+/// that points at one can be matched to it exactly.
+pub fn texture_slots_at(r: &Resource, at: u64) -> Option<Vec<(u64, Texture)>> {
     let list = r.u64(at + 0x30)?;
     let count = usize::from(r.u16(at + 0x38)?);
     if count > MAX_TEXTURES || count.checked_mul(RECORD)? > r.system.len() {
         return None;
     }
-    (0..count as u64).map(|i| texture(r, r.u64(list + i * 8)?)).collect()
+    (0..count as u64)
+        .map(|i| {
+            let slot = r.u64(list + i * 8)?;
+            Some((slot, texture(r, slot)?))
+        })
+        .collect()
 }
 
 /// The textures of a `.ytd`.

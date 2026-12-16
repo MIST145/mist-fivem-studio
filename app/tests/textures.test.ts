@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pickDictionaryByContent, pickTextureIndex, resolveTexture, textureCandidates, type ResolveInput } from "../electron/textures";
+import { assignMaterials, buildPool, pickDictionaryByContent, pickTextureIndex, resolveTexture, textureCandidates, type ResolveInput } from "../electron/textures";
 import type { ArchetypeRef } from "../shared/types";
 
 const archetype = (over: Partial<ArchetypeRef> = {}): ArchetypeRef => ({
@@ -154,5 +154,81 @@ describe("choosing the texture inside a dictionary", () => {
   it("answers nothing rather than guessing when no dictionary holds the name", () => {
     const candidates = [{ path: "/s/a.ytd", names: ["a"] }, { path: "/s/b.ytd", names: null }];
     expect(pickDictionaryByContent(candidates, "prop_bench")).toBeNull();
+  });
+
+  it("combines the model's own textures with every external dictionary", () => {
+    const { pool, collisions } = buildPool([
+      { dictionary: "/m.ydr", embedded: true, names: ["body"] },
+      { dictionary: "/a.ytd", embedded: false, names: ["trim", "vehshare"] },
+      { dictionary: "/b.ytd", embedded: false, names: ["livery"] },
+    ]);
+    expect(pool.map((entry) => entry.name)).toEqual(["body", "trim", "vehshare", "livery"]);
+    expect(collisions).toEqual([]);
+  });
+
+  it("keeps the first dictionary when two hold the same name, and says so", () => {
+    const { pool, collisions } = buildPool([
+      { dictionary: "/m.ydr", embedded: true, names: ["body"] },
+      { dictionary: "/a.ytd", embedded: false, names: ["body"] },
+    ]);
+    expect(pool).toHaveLength(1);
+    expect(pool[0].dictionary).toBe("/m.ydr");
+    expect(collisions).toEqual([{ name: "body", kept: "/m.ydr", dropped: "/a.ytd" }]);
+  });
+
+  it("binds each material to the texture its shader points at", () => {
+    const { pool } = buildPool([{ dictionary: "/m.ydr", embedded: true, names: ["body", "side"] }]);
+    const bindings = assignMaterials({
+      materials: 2,
+      pool,
+      stem: "thing",
+      shaderInfo: [
+        { name: "default.sps", textures: [0], names: [] },
+        { name: "default.sps", textures: [1], names: [] },
+      ],
+    });
+    expect(bindings[0].texture?.name).toBe("body");
+    expect(bindings[1].texture?.name).toBe("side");
+  });
+
+  it("binds a material by the name its shader asks for, across dictionaries", () => {
+    const { pool } = buildPool([
+      { dictionary: "/m.ydr", embedded: true, names: ["body"] },
+      { dictionary: "/vehshare.ytd", embedded: false, names: ["vehicle_generic"] },
+    ]);
+    const bindings = assignMaterials({
+      materials: 2,
+      pool,
+      stem: "boat",
+      shaderInfo: [
+        { name: "default.sps", textures: [], names: ["body"] },
+        { name: "vehicle_generic.sps", textures: [], names: ["vehicle_generic"] },
+      ],
+    });
+    expect(bindings[0].texture?.dictionary).toBe("/m.ydr");
+    expect(bindings[1].texture?.dictionary).toBe("/vehshare.ytd");
+  });
+
+  it("gives a material with nothing to go on no texture, not another one's", () => {
+    const { pool } = buildPool([{ dictionary: "/a.ytd", embedded: false, names: ["body"] }]);
+    const bindings = assignMaterials({
+      materials: 2,
+      pool,
+      stem: "boat",
+      shaderInfo: [
+        { name: "default.sps", textures: [], names: ["body"] },
+        { name: "glass.sps", textures: [], names: ["glass_scratch"] },
+      ],
+    });
+    expect(bindings[0].texture?.name).toBe("body");
+    expect(bindings[1].texture).toBeNull();
+    expect(bindings[1].reason).toContain("glass_scratch");
+  });
+
+  it("finds the normal map that belongs to a material's texture", () => {
+    const { pool } = buildPool([{ dictionary: "/a.ytd", embedded: false, names: ["body", "body_n"] }]);
+    const bindings = assignMaterials({ materials: 1, pool, stem: "body" });
+    expect(bindings[0].texture?.name).toBe("body");
+    expect(bindings[0].normal?.name).toBe("body_n");
   });
 });

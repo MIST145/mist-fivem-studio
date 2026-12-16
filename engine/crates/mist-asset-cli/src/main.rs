@@ -14,7 +14,9 @@ use serde_json::{json, Map, Value};
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 
-const MAX_SIDE: u16 = 1024;
+/// The largest side a texture is decoded at. A 4K map is 64 MB as RGBA8 and the
+/// viewer can hold it; anything above this is a mip the file rarely has anyway.
+const MAX_SIDE: u16 = 4096;
 const MAX_TEXTURES: usize = 16;
 const POSE_FPS: f32 = 30.0;
 const MAX_POSE_FRAMES: usize = 600;
@@ -82,7 +84,11 @@ fn drawables_json(r: &Resource, ty: AssetType) -> Vec<Value> {
                 "lods": lods,
                 "bounds": { "min": lo, "max": hi },
                 "shaders": d.shaders,
-                "shaderNames": d.shader_names,
+                "shaderInfo": d
+                    .shader_info
+                    .iter()
+                    .map(|s| json!({ "name": s.name, "textures": s.textures, "names": s.names }))
+                    .collect::<Vec<_>>(),
                 "textures": d.textures.iter().map(texture_json).collect::<Vec<_>>(),
             }))
         })

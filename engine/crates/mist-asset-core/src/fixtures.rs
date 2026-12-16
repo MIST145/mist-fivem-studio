@@ -421,53 +421,113 @@ pub fn ydr_plain() -> Vec<u8> {
     wrap(165, &page, &[])
 }
 
-/// A model carrying three textures of its own: a flat colour map, a normal map
-/// and the real one named after the model. Choosing by index alone picks the
-/// flat map and the model comes out dark, which is the bug this fixture pins.
+/// A model carrying three textures of its own and two materials that use
+/// different ones: a red body and a blue side. Choosing by index alone paints
+/// both with the first texture, which is the bug this fixture pins.
 pub fn ydr_multi() -> Vec<u8> {
     let mut page = Page::new();
     let drawable = page.alloc(0xB0, 16);
-    for (i, v) in [-1.0f32, -1.0, 0.0].into_iter().enumerate() {
+    for (i, v) in [-2.0f32, -1.0, 0.0].into_iter().enumerate() {
         page.f32(drawable + 0x30 + i as u64 * 4, v);
     }
-    for (i, v) in [1.0f32, 1.0, 0.0].into_iter().enumerate() {
+    for (i, v) in [2.0f32, 1.0, 0.0].into_iter().enumerate() {
         page.f32(drawable + 0x40 + i as u64 * 4, v);
     }
     let name = page.str("box_multi");
     page.u64(drawable + 0xA8, SYSTEM_BASE + name);
 
-    // Three textures: only the last one is red.
     let dict = page.alloc(0x40, 8);
-    let flat = page.alloc(0x90, 8);
-    texture_record(&mut page, flat, "box_flat_c", 0);
+    let red = page.alloc(0x90, 8);
+    texture_record(&mut page, red, "box_multi", 0);
+    let blue = page.alloc(0x90, 8);
+    texture_record(&mut page, blue, "box_side", 8);
     let normal = page.alloc(0x90, 8);
-    texture_record(&mut page, normal, "box_card_n", 8);
-    let colour = page.alloc(0x90, 8);
-    texture_record(&mut page, colour, "box_multi", 16);
+    texture_record(&mut page, normal, "box_multi_n", 16);
     let hashes = page.alloc(12, 4);
     for (i, hash) in [0x1111_1111u32, 0x2222_2222, 0x3333_3333].into_iter().enumerate() {
         page.u32(hashes + i as u64 * 4, hash);
     }
     let tex_list = page.alloc(0x20, 8);
-    for (i, tex) in [flat, normal, colour].into_iter().enumerate() {
+    for (i, tex) in [red, blue, normal].into_iter().enumerate() {
         page.u64(tex_list + i as u64 * 8, SYSTEM_BASE + tex);
     }
     page.u64(dict + 0x20, SYSTEM_BASE + hashes);
     page.u16(dict + 0x28, 3);
     page.u64(dict + 0x30, SYSTEM_BASE + tex_list);
     page.u16(dict + 0x38, 3);
-    let shaders = page.ptrs(&[SYSTEM_BASE]);
+
+    // Two shaders, each pointing at the texture record it draws with.
+    let shader_name = page.str("default.sps");
+    let body_name = page.str("box_multi");
+    let side_name = page.str("box_side");
+    // Each shader keeps its texture in a parameter array, as the real files do.
+    let body_params = page.alloc(0x18, 8);
+    page.u64(body_params, SYSTEM_BASE + red);
+    page.u64(body_params + 8, SYSTEM_BASE + body_name);
+    let body_shader = page.alloc(0x40, 8);
+    page.u64(body_shader + 0x08, SYSTEM_BASE + shader_name);
+    page.u64(body_shader + 0x10, SYSTEM_BASE + body_params);
+    let side_params = page.alloc(0x18, 8);
+    page.u64(side_params, SYSTEM_BASE + blue);
+    page.u64(side_params + 8, SYSTEM_BASE + side_name);
+    let side_shader = page.alloc(0x40, 8);
+    page.u64(side_shader + 0x08, SYSTEM_BASE + shader_name);
+    page.u64(side_shader + 0x10, SYSTEM_BASE + side_params);
+    let shaders = page.alloc(0x10, 8);
+    page.u64(shaders, SYSTEM_BASE + body_shader);
+    page.u64(shaders + 8, SYSTEM_BASE + side_shader);
     let group = page.alloc(0x20, 8);
     page.u64(group + 0x08, SYSTEM_BASE + dict);
     page.u64(group + 0x10, SYSTEM_BASE + shaders);
-    page.u16(group + 0x18, 1);
+    page.u16(group + 0x18, 2);
     page.u64(drawable + 0x10, SYSTEM_BASE + group);
 
-    let vertices: [([f32; 3], [f32; 3], [f32; 2]); 3] = [
-        ([-1.0, -1.0, 0.0], [0.0, 0.0, 1.0], [0.0, 1.0]),
-        ([1.0, -1.0, 0.0], [0.0, 0.0, 1.0], [1.0, 1.0]),
-        ([0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [0.5, 0.0]),
-    ];
+    let body = tri_geometry(
+        &mut page,
+        0,
+        [
+            ([-2.0, -1.0, 0.0], [0.0, 0.0, 1.0], [0.0, 1.0]),
+            ([0.0, -1.0, 0.0], [0.0, 0.0, 1.0], [1.0, 1.0]),
+            ([-1.0, 1.0, 0.0], [0.0, 0.0, 1.0], [0.5, 0.0]),
+        ],
+    );
+    let side = tri_geometry(
+        &mut page,
+        1,
+        [
+            ([0.0, -1.0, 0.0], [0.0, 0.0, 1.0], [0.0, 1.0]),
+            ([2.0, -1.0, 0.0], [0.0, 0.0, 1.0], [1.0, 1.0]),
+            ([1.0, 1.0, 0.0], [0.0, 0.0, 1.0], [0.5, 0.0]),
+        ],
+    );
+    let geoms = page.alloc(0x18, 8);
+    page.u64(geoms, SYSTEM_BASE + body);
+    page.u64(geoms + 8, SYSTEM_BASE + side);
+    page.u16(geoms + 0x10, 2);
+    let model = page.alloc(0x18, 8);
+    page.u64(model + 0x08, SYSTEM_BASE + geoms);
+    page.u16(model + 0x10, 2);
+    let models = page.alloc(0x10, 8);
+    page.u64(models, SYSTEM_BASE + model);
+    page.u16(models + 0x08, 1);
+    let lod = page.alloc(0x10, 8);
+    page.u64(lod, SYSTEM_BASE + models);
+    page.u16(lod + 0x08, 1);
+    page.u64(drawable + 0x50, SYSTEM_BASE + lod);
+
+    // Three 4x4 DXT1 blocks: red, blue, grey.
+    let mut graphics = Vec::new();
+    for colour in [0xF800u16, 0x001F, 0x8410] {
+        graphics.extend_from_slice(&colour.to_le_bytes());
+        graphics.extend_from_slice(&colour.to_le_bytes());
+        graphics.extend_from_slice(&0u32.to_le_bytes());
+    }
+    graphics.resize(0x2000, 0);
+    wrap(165, &page, &graphics)
+}
+
+/// One triangle geometry, drawing with `material`.
+fn tri_geometry(page: &mut Page, material: u32, vertices: [([f32; 3], [f32; 3], [f32; 2]); 3]) -> u64 {
     let mut data = Vec::new();
     for (p, n, uv) in vertices {
         for k in 0..3 {
@@ -496,40 +556,14 @@ pub fn ydr_multi() -> Vec<u8> {
     page.u32(ib + 0x08, 3);
     page.u64(ib + 0x10, SYSTEM_BASE + idx_data);
     let geom = page.alloc(0x98, 8);
-    page.u32(geom + 0x10, 0);
+    page.u32(geom + 0x10, material);
     page.u64(geom + 0x18, SYSTEM_BASE + vb);
     page.u64(geom + 0x38, SYSTEM_BASE + ib);
     page.u32(geom + 0x58, 3);
     page.u32(geom + 0x5C, 1);
     page.u16(geom + 0x60, 3);
     page.u16(geom + 0x62, 3);
-    let geoms = page.alloc(0x18, 8);
-    page.u64(geoms, SYSTEM_BASE + geom);
-    page.u16(geoms + 0x10, 1);
-    let model = page.alloc(0x18, 8);
-    page.u64(model + 0x08, SYSTEM_BASE + geoms);
-    page.u16(model + 0x10, 1);
-    let models = page.alloc(0x10, 8);
-    page.u64(models, SYSTEM_BASE + model);
-    page.u16(models + 0x08, 1);
-    let lod = page.alloc(0x10, 8);
-    page.u64(lod, SYSTEM_BASE + models);
-    page.u16(lod + 0x08, 1);
-    page.u64(drawable + 0x50, SYSTEM_BASE + lod);
-
-    // Three 4x4 DXT1 blocks: dark grey, blue, red.
-    let mut graphics = Vec::new();
-    graphics.extend_from_slice(&0x0000u16.to_le_bytes());
-    graphics.extend_from_slice(&0x0000u16.to_le_bytes());
-    graphics.extend_from_slice(&0u32.to_le_bytes());
-    graphics.extend_from_slice(&0x001Fu16.to_le_bytes());
-    graphics.extend_from_slice(&0x001Fu16.to_le_bytes());
-    graphics.extend_from_slice(&0u32.to_le_bytes());
-    graphics.extend_from_slice(&0xF800u16.to_le_bytes());
-    graphics.extend_from_slice(&0xF800u16.to_le_bytes());
-    graphics.extend_from_slice(&0u32.to_le_bytes());
-    graphics.resize(0x2000, 0);
-    wrap(165, &page, &graphics)
+    geom
 }
 
 pub fn all() -> Vec<(&'static str, Vec<u8>)> {

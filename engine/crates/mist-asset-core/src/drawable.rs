@@ -40,9 +40,8 @@ pub struct Drawable {
     /// High, medium, low and very low; `None` where the file has no list.
     pub lods: [Option<Lod>; 4],
     pub shaders: u32,
-    /// The shader names the file asks for (`default.sps`, `vehicle_paint1.sps`),
-    /// where they can be read with certainty.
-    pub shader_names: Vec<String>,
+    /// One entry per shader: its name and the textures it draws with.
+    pub shader_info: Vec<ShaderInfo>,
     pub textures: Vec<Texture>,
 }
 
@@ -100,7 +99,7 @@ fn drawable_in(r: &Resource, at: u64, budget: &mut usize) -> Option<Drawable> {
     let group = r.u64(at + 0x10)?;
     if group != 0 {
         d.shaders = u32::from(r.u16(group + 0x18)?);
-        d.shader_names = shader_names(r, group).unwrap_or_default();
+        d.shader_info = shader_group(r, group).unwrap_or_default();
         let dict = r.u64(group + 0x08)?;
         if dict != 0 {
             d.textures = ytd::textures_at(r, dict)?;
@@ -111,37 +110,136 @@ fn drawable_in(r: &Resource, at: u64, budget: &mut usize) -> Option<Drawable> {
     Some(d)
 }
 
-/// The names of a shader group's shaders.
+/// What one shader asks for.
 ///
-/// A shader record's name is a string pointer near its start. Only a string that
-/// ends in `.sps` is accepted, which no other field in these files produces, so a
-/// wrong offset yields nothing instead of a plausible-looking lie.
-fn shader_names(r: &crate::Resource, group: u64) -> Option<Vec<String>> {
+/// `textures` are indices into [`Drawable::textures`], found because the shader
+/// holds a pointer to that texture's record: exact, not guessed. `names` are the
+/// identifier strings the shader points at, which is how a shader names a texture
+/// that lives in an external dictionary; the app checks each one against the
+/// dictionaries it has before using it.
+#[derive(Debug, Clone, Default)]
+pub struct ShaderInfo {
+    pub name: Option<String>,
+    pub textures: Vec<u32>,
+    pub names: Vec<String>,
+}
+
+/// How far into a shader record, and into one array it points at, pointers are
+/// looked for. A shader record holds a few fields; its parameters are one array.
+const SHADER_SCAN: u64 = 0x40;
+const PARAM_SCAN: u64 = 0x80;
+const PARAM_SLOTS: usize = 24;
+
+/// A string that could name a texture: printable, short, no path and no shader
+/// suffix. Anything else is a different kind of field.
+fn plausible_name(text: &str) -> bool {
+    let length = text.len();
+    (1..=64).contains(&length)
+        && text.bytes().all(|b| (0x21..=0x7e).contains(&b))
+        && !text.contains('/')
+        && !text.contains('\\')
+        && !text.to_ascii_lowercase().ends_with(".sps")
+        && !text.to_ascii_lowercase().ends_with(".dds")
+}
+
+/// The pointers a record holds, in order, skipping the empty fields between them.
+///
+fn pointers(r: &crate::Resource, at: u64, span: u64) -> Vec<u64> {
+    let mut found = Vec::new();
+    let mut offset = 0;
+    while offset < span {
+        if let Some(value) = r.u64(at + offset) {
+            if value != 0 {
+                found.push(value);
+            }
+        }
+        offset += 8;
+    }
+    found
+}
+
+/// The pointers an array holds, stopping at the first empty slot so the next
+/// allocation is never read as if it belonged to this one.
+fn array_pointers(r: &crate::Resource, at: u64, max: usize) -> Vec<u64> {
+    let mut found = Vec::new();
+    for index in 0..max as u64 {
+        match r.u64(at + index * 8) {
+            Some(0) | None => break,
+            Some(value) => found.push(value),
+        }
+    }
+    found
+}
+
+fn shader_info(r: &crate::Resource, shader: u64, embedded: &[(u64, String)]) -> ShaderInfo {
+    let mut info = ShaderInfo::default();
+    let mut add = |info: &mut ShaderInfo, value: u64| {
+        if let Some(index) = embedded.iter().position(|(at, _)| *at == value) {
+            let index = index as u32;
+            if !info.textures.contains(&index) {
+                info.textures.push(index);
+            }
+            return;
+        }
+        if let Some(text) = r.c_str(value, 64) {
+            if plausible_name(&text) {
+                if !info.names.iter().any(|n| n.eq_ignore_ascii_case(&text)) {
+                    info.names.push(text.into_owned());
+                }
+            } else if text.to_ascii_lowercase().ends_with(".sps") && info.name.is_none() {
+                info.name = Some(text.into_owned());
+            }
+        }
+    };
+
+    let record = pointers(r, shader, SHADER_SCAN);
+    for value in &record {
+        add(&mut info, *value);
+    }
+
+    // A shader keeps its textures in a parameter array. One level is followed,
+    // and only an array that points at a texture of this drawable is believed:
+    // that is proof of what it is, so nothing is taken from a lookalike.
+    for value in &record {
+        if embedded.iter().any(|(at, _)| at == value) {
+            continue;
+        }
+        let slots = array_pointers(r, *value, PARAM_SLOTS);
+        if slots.is_empty() || !slots.iter().any(|slot| embedded.iter().any(|(at, _)| at == slot)) {
+            continue;
+        }
+        for slot in slots {
+            add(&mut info, slot);
+        }
+        break;
+    }
+    info
+}
+
+/// Every shader in the group, with what it draws with.
+fn shader_group(r: &crate::Resource, group: u64) -> Option<Vec<ShaderInfo>> {
     let array = r.u64(group + 0x10)?;
     let count = usize::from(r.u16(group + 0x18)?);
     if count == 0 || count > 64 {
         return None;
     }
-    let mut names = Vec::with_capacity(count);
+    let dict = r.u64(group + 0x08)?;
+    let embedded: Vec<(u64, String)> = if dict == 0 {
+        Vec::new()
+    } else {
+        ytd::texture_slots_at(r, dict)?
+            .into_iter()
+            .filter_map(|(at, t)| Some((at, t.name?)))
+            .collect()
+    };
+    let mut shaders = Vec::with_capacity(count);
     for index in 0..count as u64 {
         let shader = r.u64(array + index * 8)?;
-        let mut found = None;
-        for offset in [0x08u64, 0x10, 0x18] {
-            let Some(pointer) = r.u64(shader + offset) else { continue };
-            if pointer == 0 {
-                continue;
-            }
-            let Some(name) = r.c_str(pointer, 96) else { continue };
-            if name.len() > 4 && name.to_ascii_lowercase().ends_with(".sps") {
-                found = Some(name.into_owned());
-                break;
-            }
-        }
-        let name = found?;
-        names.push(name);
+        shaders.push(shader_info(r, shader, &embedded));
     }
-    Some(names)
+    Some(shaders)
 }
+
 
 /// The drawable of a `.ydr`.
 pub fn ydr(r: &Resource) -> Option<Drawable> {

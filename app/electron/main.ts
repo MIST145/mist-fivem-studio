@@ -7,7 +7,7 @@ import { writeFileSync } from "node:fs";
 import { AssetEngine, engineBinaryPath } from "./engine";
 import { auditWorkspace } from "./audit";
 import { isInside, isReadableAsset, scanWorkspace } from "./workspace";
-import { pickDictionaryByContent, pickTextureIndex, resolveTexture, textureCandidates } from "./textures";
+import { assignMaterials, buildPool, pickDictionaryByContent, pickTextureIndex, resolveTexture, textureCandidates, type PoolSource } from "./textures";
 import { cancelShoot, choosePhotoFolder, isShooting, runShoot } from "./shoot";
 import type {
   ArchetypeRef,
@@ -368,7 +368,7 @@ async function namesOf(dictionaryPath: string): Promise<string[]> {
   }
 }
 
-ipcMain.handle("asset:textures", async (_event, filePath: unknown, drawableIndex: unknown): Promise<ResolvedTexture> => {
+ipcMain.handle("asset:textures", async (_event, filePath: unknown, drawableIndex: unknown, materialCount: unknown): Promise<ResolvedTexture> => {
   const current = workspace;
   const target = guard(filePath);
   const empty: ResolvedTexture = {
@@ -378,6 +378,7 @@ ipcMain.handle("asset:textures", async (_event, filePath: unknown, drawableIndex
     candidates: [],
     textureIndex: 0,
     textureName: null,
+    set: null,
   };
   if (!current) return empty;
 
@@ -420,6 +421,45 @@ ipcMain.handle("asset:textures", async (_event, filePath: unknown, drawableIndex
     }
   }
 
+  // ---- the texture set: every dictionary this model can read ----------------
+  const stem = path.basename(target, path.extname(target));
+
+  /** The pool and the per-material bindings, for whichever dictionary won. */
+  const buildSet = async (extra: string | null) => {
+    const dictionaryPaths: string[] = [];
+    const push = (candidate: string | null | undefined) => {
+      if (candidate && !dictionaryPaths.includes(candidate)) dictionaryPaths.push(candidate);
+    };
+    // Dictionaries a shader names, but only when a .ytd of that name is here.
+    for (const shader of drawable?.shaderInfo ?? []) {
+      for (const name of shader.names) {
+        const file = current.textureFiles.find((entry) => entry.stem.toLowerCase() === name.toLowerCase());
+        if (file) push(file.path);
+      }
+    }
+    push(extra);
+    push(source.path);
+    push(current.textureFiles.find((f) => f.stem.toLowerCase() === stem.toLowerCase() && f.resource === resource)?.path);
+    push(current.textureFiles.find((f) => f.stem.toLowerCase() === stem.toLowerCase())?.path);
+    for (const candidate of textureCandidates(input).slice(0, 4)) push(candidate.path);
+
+    const sources: PoolSource[] = [];
+    if (embeddedNames.length > 0) sources.push({ dictionary: target, embedded: true, names: embeddedNames });
+    for (const dictionaryPath of dictionaryPaths.slice(0, 8)) {
+      const names = await namesOf(dictionaryPath);
+      if (names.length > 0) sources.push({ dictionary: dictionaryPath, embedded: false, names });
+    }
+    const { pool, collisions } = buildPool(sources);
+    const materials = assignMaterials({
+      materials: typeof materialCount === "number" && materialCount > 0 ? materialCount : 1,
+      pool,
+      stem,
+      shaderInfo: drawable?.shaderInfo,
+    });
+    const missing = materials.filter((binding) => !binding.texture).map((binding) => binding.reason);
+    return { pool, materials, collisions, missing };
+  };
+
   // Nothing matched by name: the texture is inside a dictionary called something
   // else. Look inside the resource's dictionaries first, then the rest of the
   // workspace, and take the one that actually holds a texture named after this
@@ -446,6 +486,7 @@ ipcMain.handle("asset:textures", async (_event, filePath: unknown, drawableIndex
           candidates,
           textureIndex: index,
           textureName: names[index] ?? null,
+          set: await buildSet(hit),
         };
       }
     }
@@ -463,16 +504,16 @@ ipcMain.handle("asset:textures", async (_event, filePath: unknown, drawableIndex
           candidates,
           textureIndex: index,
           textureName: names[index] ?? null,
+          set: await buildSet(only[0].path),
         };
       }
     }
   }
 
-  if (!source.path) return { ...source, candidates, textureIndex: 0, textureName: null };
+  if (!source.path) return { ...source, candidates, textureIndex: 0, textureName: null, set: await buildSet(null) };
   if (source.source === "embedded") {
-    const stem = path.basename(target, path.extname(target));
     const index = pickTextureIndex(stem, embeddedNames);
-    return { ...source, candidates, textureIndex: index, textureName: embeddedNames[index] ?? null };
+    return { ...source, candidates, textureIndex: index, textureName: embeddedNames[index] ?? null, set: await buildSet(null) };
   }
   try {
     const dictionary = (await engine.request("info", { path: source.path })) as AssetInfo;
@@ -480,10 +521,10 @@ ipcMain.handle("asset:textures", async (_event, filePath: unknown, drawableIndex
       dictionary.kind === "textures"
         ? dictionary.textures.map((texture) => texture.name).filter((name): name is string => Boolean(name))
         : [];
-    const index = pickTextureIndex(path.basename(target, path.extname(target)), names);
-    return { ...source, candidates, textureIndex: index, textureName: names[index] ?? null };
+    const index = pickTextureIndex(stem, names);
+    return { ...source, candidates, textureIndex: index, textureName: names[index] ?? null, set: await buildSet(source.path) };
   } catch {
-    return { ...source, candidates, textureIndex: 0, textureName: null };
+    return { ...source, candidates, textureIndex: 0, textureName: null, set: await buildSet(null) };
   }
 });
 

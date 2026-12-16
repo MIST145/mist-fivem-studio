@@ -133,6 +133,8 @@ function ModelView({ asset, info, mesh, drawable, lod, onDrawable, onLod }: Mode
   const [resolved, setResolved] = useState<ResolvedTexture | null>(null);
   const [dictionary, setDictionary] = useState<string | null>(null);
   const [dictionaryTextures, setDictionaryTextures] = useState<TextureInfo[]>([]);
+  // One decoded texture per material, when the file says which is which.
+  const [materialTextures, setMaterialTextures] = useState<(DecodedTexture | null)[]>([]);
 
   const current: DrawableInfo | undefined = info.drawables[drawable];
   const embedded: TextureInfo[] = current?.textures ?? [];
@@ -153,8 +155,8 @@ function ModelView({ asset, info, mesh, drawable, lod, onDrawable, onLod }: Mode
   }, []);
 
   useEffect(() => {
-    view.current?.setModel(mesh, texture);
-  }, [mesh, texture]);
+    view.current?.setModel(mesh, materialTextures.length > 0 ? materialTextures : texture);
+  }, [mesh, texture, materialTextures]);
 
   useEffect(() => {
     view.current?.setWireframe(wireframe);
@@ -168,8 +170,9 @@ function ModelView({ asset, info, mesh, drawable, lod, onDrawable, onLod }: Mode
   useEffect(() => {
     let cancelled = false;
     setResolved(null);
+    const materialCount = Math.max(1, ...mesh.submeshes.map((sub) => sub.material + 1));
     api
-      .texturesFor(asset.path, drawable)
+      .texturesFor(asset.path, drawable, materialCount)
       .then((answer) => {
         if (cancelled) return;
         setResolved(answer);
@@ -203,6 +206,50 @@ function ModelView({ asset, info, mesh, drawable, lod, onDrawable, onLod }: Mode
       cancelled = true;
     };
   }, [dictionary, asset.path]);
+
+  // Decode what each material draws with. Each dictionary is read once per
+  // texture, and the same texture is never decoded twice.
+  useEffect(() => {
+    const set = resolved?.set;
+    if (!set || set.materials.length === 0) {
+      setMaterialTextures([]);
+      return;
+    }
+    let cancelled = false;
+    const wanted = new Map<string, { dictionary: string; index: number; embedded: boolean }>();
+    for (const binding of set.materials) {
+      for (const ref of [binding.texture, binding.normal]) {
+        if (!ref) continue;
+        const key = `${ref.dictionary}#${ref.index}`;
+        if (wanted.size < 16 && !wanted.has(key)) {
+          wanted.set(key, { dictionary: ref.dictionary, index: ref.index, embedded: ref.embedded });
+        }
+      }
+    }
+    void (async () => {
+      const decoded = new Map<string, DecodedTexture>();
+      for (const [key, ref] of wanted) {
+        try {
+          const payload = ref.embedded
+            ? await api.assetTexture(ref.dictionary, ref.index, drawable)
+            : await api.assetTexture(ref.dictionary, ref.index);
+          decoded.set(key, decodeTexture(payload));
+        } catch {
+          // A texture that cannot be read leaves its material untextured, which
+          // the inspector reports.
+        }
+      }
+      if (cancelled) return;
+      setMaterialTextures(
+        set.materials.map((binding) =>
+          binding.texture ? (decoded.get(`${binding.texture.dictionary}#${binding.texture.index}`) ?? null) : null,
+        ),
+      );
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [resolved, drawable]);
 
   useEffect(() => {
     let cancelled = false;

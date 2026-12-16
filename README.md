@@ -127,7 +127,7 @@ cargo build --release
 # app
 cd ../app
 npm ci
-npm test            # 53 tests: workspace, audit, decoding, textures, photos, engine contract
+npm test            # 59 tests: workspace, audit, decoding, textures, photos, engine contract
 npm run build
 npm run dist:win    # installer + portable, in app/release/
 ```
@@ -153,7 +153,7 @@ fixtures/                       stream files built by this project, for the test
 |---|---|---|
 | `cargo test` (core) | 20 | page flags, classification, every skip reason, bounds-checked pointers, full and unconfirmed vertex layouts, skipped geometries, texture dictionaries, BC decoders, PNG chunk CRCs, glTF structure and Y-up conversion, XML and binary map types, damaged copies of a whole file |
 | `cargo test` (CLI) | 1 | the real binary answering `ping`, `info`, `mesh`, `texture`, `glb` and errors over the line protocol |
-| `npm test` | 53 | manifest dialects, workspace scanning, audit rules, base64 decoding, the texture resolution chain, texture choice inside a dictionary, the photo plan and its file names, and the engine contract against the real binary |
+| `npm test` | 59 | manifest dialects, workspace scanning, audit rules, base64 decoding, the texture resolution chain, texture choice inside a dictionary, the photo plan and its file names, and the engine contract against the real binary |
 
 ## Known limits
 

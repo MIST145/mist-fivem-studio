@@ -111,6 +111,26 @@ simply the wrong texture. v1.1.0 asks the file that knows.
 | The chain prefers the archetype over the file name | `textures.test.ts`, 11 tests |
 | The chain is wired to the window, not only to the library | A sandbox run with a prop whose dictionary is named differently: the viewport reads `props_shared.ytd, named by archetype prop_bench.`, the picker offers `props_shared.ytd · 1 · archetype`, and 14,785 red pixels of the dictionary's DXT1 texel land on the model |
 
+## Branch `fix/texture-dictionary-resolution` (unreleased)
+
+Work in progress on texture dependencies and per-material assignment. Not merged,
+not released.
+
+| what | state | evidence |
+|---|---|---|
+| Every dictionary a model can read is gathered, not just the first | done | `buildSet` collects the drawable's own dictionary, the archetype's, a sibling `.ytd`, a workspace `.ytd`, dictionaries a shader names (only when a `.ytd` of that name exists) and the content match, then loads up to 8 |
+| Textures from all of them form one pool | done | `buildPool`, 2 tests: order, first-wins collision with the loser reported |
+| Each material is bound separately | done | `assignMaterials`, 4 tests: shader-pointed texture, shader-named texture across dictionaries, no borrowing another material's texture, normal map pairing |
+| The viewer draws one material per texture | done | `SceneView.setModel` takes one texture per material and builds a material array |
+| Shader → texture association read from the file | **partial** | the engine reports per-shader `textures` and `names`; in the two-material fixture the second shader's reference is not read correctly, so material 1 falls back to material 0's texture (render check: red 26,914 px, blue 0 px where blue was expected) |
+| Texture size cap | done | `MAX_SIDE` 1024 → 4096, so a 2K map is no longer halved |
+| Shader names in the inspector | done | `DrawableInfo.shaderInfo` |
+
+**Next step for the partial item:** the parameter array of a real shader record is
+not at the offset this reader assumes. It needs one dump from a real file (a shader
+record's pointers and the strings they reach) to pin the layout, then the binding
+becomes exact for embedded and external dictionaries alike.
+
 ## v1.2.2: a dictionary whose name is not the model's
 
 Reported: "some files have ytd, others also have ytyp or both". The chain stopped at
@@ -164,6 +184,26 @@ material next.
 | File names and the index | `photoFileName` and `indexCsv` (3 tests): path characters become `_`, an empty name becomes `prop`, a repeated name gets `_2`, CSV quotes commas |
 | Progress, cancel and failures | The panel shows `done of total · name` from the shoot's own events; a prop whose file holds no drawable is skipped with the reason, a frame that never arrives is reported as failed rather than written blank |
 | App icon and page banner | `app/build/icon.ico` is the supplied M mark at seven sizes (16 to 256), `app/src/assets/banner.png` is the supplied MIST banner on the start page |
+
+## Branch `fix/texture-dictionary-resolution` (unreleased)
+
+Work in progress on texture dependencies and per-material assignment. Not merged,
+not released.
+
+| what | state | evidence |
+|---|---|---|
+| Every dictionary a model can read is gathered, not just the first | done | `buildSet` collects the drawable's own dictionary, the archetype's, a sibling `.ytd`, a workspace `.ytd`, dictionaries a shader names (only when a `.ytd` of that name exists) and the content match, then loads up to 8 |
+| Textures from all of them form one pool | done | `buildPool`, 2 tests: order, first-wins collision with the loser reported |
+| Each material is bound separately | done | `assignMaterials`, 4 tests: shader-pointed texture, shader-named texture across dictionaries, no borrowing another material's texture, normal map pairing |
+| The viewer draws one material per texture | done | `SceneView.setModel` takes one texture per material and builds a material array |
+| Shader → texture association read from the file | **partial** | the engine reports per-shader `textures` and `names`; in the two-material fixture the second shader's reference is not read correctly, so material 1 falls back to material 0's texture (render check: red 26,914 px, blue 0 px where blue was expected) |
+| Texture size cap | done | `MAX_SIDE` 1024 → 4096, so a 2K map is no longer halved |
+| Shader names in the inspector | done | `DrawableInfo.shaderInfo` |
+
+**Next step for the partial item:** the parameter array of a real shader record is
+not at the offset this reader assumes. It needs one dump from a real file (a shader
+record's pointers and the strings they reach) to pin the layout, then the binding
+becomes exact for embedded and external dictionaries alike.
 
 ## v1.2.2: a dictionary whose name is not the model's
 
