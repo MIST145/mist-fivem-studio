@@ -101,7 +101,7 @@ jobs:
         with:
           name: MIST FiveM Studio ${{ github.ref_name }}
           draft: false
-          prerelease: false
+          prerelease: ${{ contains(github.ref_name, '-rc') }}
           generate_release_notes: false
           body_path: RELEASE_NOTES.md
           files: |

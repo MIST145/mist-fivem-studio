@@ -1,21 +1,32 @@
-## MIST FiveM Studio v1.2.2
+## MIST FiveM Studio v1.3.0-rc.1 (pre-release)
 
-Finds the texture dictionary when its name is not the model's.
+A test build of the texture rework, from the branch `fix/texture-dictionary-resolution`.
+Not a stable release, and not merged into `main`.
 
-**The problem.** Servers lay their files out differently: some ship a `.ytd` beside
-the model, some only a `.ytyp` naming the dictionary, some both. The studio only knew
-how to follow those shapes, so a prop whose texture lives in `props_shared.ytd`, in a
-resource with no `.ytyp`, resolved to nothing and drew grey.
+**What it changes**
 
-**What it does now.** In order: the dictionary the archetype names, a `.ytd` beside
-the model, a `.ytd` anywhere carrying the model's name, then the files themselves:
-the studio opens the resource's dictionaries and takes the one that actually holds a
-texture named after the model. A resource with a single dictionary uses it even when
-no texture carries the model's name. The toolbar says which rule fired, and the
-dictionary list still lets you pick another.
+- Every texture dictionary a model can read is gathered and loaded, not just the
+  first: the drawable's own, the archetype's `textureDictionary`, a `.ytd` beside
+  the model, a `.ytd` anywhere carrying its name, dictionaries a shader names (only
+  when a `.ytd` of that name exists) and a dictionary found by holding a texture
+  named after the model.
+- All of those are merged into one texture pool, with the first dictionary winning a
+  duplicate name and the loser reported.
+- Each material is bound separately: its shader's texture pointer first, then a
+  texture name the shader asks for, then the model's name for material 0 only. A
+  material with nothing to go on stays untextured and says why, instead of borrowing
+  another material's texture.
+- Normal maps are paired with the texture they belong to.
+- The texture size cap rose from 1024 to 4096, so 2K maps are no longer halved.
 
-**Also in this release.** The dictionary a model reads is chosen per drawable, so a
-file with several drawables no longer shares one texture between them.
+**Known to be incomplete**
 
-**Known limit, unchanged.** A model with several shaders still gets one texture on
-all of them, so a vehicle shows its base colour but not its livery, dirt or glass.
+- The per-shader texture pointer is not read correctly for every shader: in the
+  two-material fixture the second material still draws with the first material's
+  texture. Materials fall back rather than break, but a vehicle's livery is not
+  resolved yet.
+- BC7 and BC6H are not decoded.
+- No per-material picker in the interface yet.
+
+Expect props with embedded textures and props with external dictionaries to look
+right. Expect vehicles with several materials to still look wrong.

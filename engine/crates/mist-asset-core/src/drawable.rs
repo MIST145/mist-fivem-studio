@@ -173,7 +173,7 @@ fn array_pointers(r: &crate::Resource, at: u64, max: usize) -> Vec<u64> {
 
 fn shader_info(r: &crate::Resource, shader: u64, embedded: &[(u64, String)]) -> ShaderInfo {
     let mut info = ShaderInfo::default();
-    let mut add = |info: &mut ShaderInfo, value: u64| {
+    let add = |info: &mut ShaderInfo, value: u64| {
         if let Some(index) = embedded.iter().position(|(at, _)| *at == value) {
             let index = index as u32;
             if !info.textures.contains(&index) {
