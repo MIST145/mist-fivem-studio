@@ -111,6 +111,27 @@ simply the wrong texture. v1.1.0 asks the file that knows.
 | The chain prefers the archetype over the file name | `textures.test.ts`, 11 tests |
 | The chain is wired to the window, not only to the library | A sandbox run with a prop whose dictionary is named differently: the viewport reads `props_shared.ytd, named by archetype prop_bench.`, the picker offers `props_shared.ytd · 1 · archetype`, and 14,785 red pixels of the dictionary's DXT1 texel land on the model |
 
+## v1.2.1: the wrong texture was being chosen
+
+Reported from real use: `pg_fw_celebration_used.ydr` (three embedded textures)
+drew dark and `bc_selva.yft` drew flat grey, while OpenIV showed both textured.
+
+| cause | evidence | fix |
+|---|---|---|
+| A drawable's own dictionary always used texture 0 | `asset:textures` returned `textureIndex: 0` for `source === "embedded"`, so a model whose first texture is a flat colour map was painted with it | the embedded dictionary now goes through `pickTextureIndex`, per drawable, with the drawable index passed from the view |
+| Nothing avoided normal and specular maps | `pickTextureIndex` returned the first name that contained the model name, or index 0, with no notion of `_n`, `_s`, `_h`, `_msk` maps | the picker takes the name that equals the model, then one that contains it, then the first name that is not a map; `looksLikeColourMap` holds the rule (3 tests) |
+
+Verified end to end in this session: `fixtures/multi.ydr` carries three textures in
+the order flat colour, normal, real. With v1.2.0's rule the model drew with the flat
+map; with v1.2.1 the selected texture is `box_multi` and the rendered frame holds
+35,424 red pixels of that texture against 136 blue.
+
+Still true, and now visible in the inspector: a model with several shaders gets one
+texture on all of them, so a vehicle shows its base colour but not its livery. The
+engine now reports the shader names it can read with certainty (`default.sps`,
+`vehicle_paint1.sps`, ...), which is the data needed to bind one texture per
+material next.
+
 ## v1.2.0: photographs of every prop, and the branding
 
 | what | how it is proved |
