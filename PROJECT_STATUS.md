@@ -129,8 +129,23 @@ the errors are now one implementation, so they cannot drift between platforms.
 | `cargo test` | 20 core + 1 protocol, all pass |
 | `info`, `mesh`, unknown op over stdin | answered exactly as before the move |
 
-**Next:** the WebAssembly build of the same ops, then the web file adapter, then the
-Android project and a CI job that produces the APK.
+**Step 2, done: the same operations run in WebAssembly.** `mist-asset-wasm` compiles
+the shared ops for `wasm32-unknown-unknown` and exposes a small C ABI: allocate,
+load the bytes of the file under inspection, run one request, read a length-prefixed
+JSON answer. No binding tooling, no JavaScript glue crate, and the answers are the
+same strings the Windows binary writes.
+
+| check | result |
+|---|---|
+| `cargo build -p mist-asset-wasm --target wasm32-unknown-unknown --release` | 390 KB module |
+| `node engine/wasm/smoke.mjs` on `model.ydr` | model, 1 drawable, embedded texture `fixture_texture`, 1 tri, 1 submesh |
+| on `multi.ydr` | model, 3 textures `[box_multi, box_side, box_multi_n]`, 2 tris, 2 submeshes |
+| on `textures.ytd`, `shared_tex.ytd` | dictionary read and pixels decoded to RGBA |
+| on `types.ytyp` | archetypes |
+
+**Next:** the web file adapter, so the React UI reads files through the browser
+picker instead of the Electron bridge, then the Android project and the CI job that
+produces the APK.
 
 ## Branch `fix/texture-dictionary-resolution` (unreleased)
 
@@ -224,8 +239,23 @@ the errors are now one implementation, so they cannot drift between platforms.
 | `cargo test` | 20 core + 1 protocol, all pass |
 | `info`, `mesh`, unknown op over stdin | answered exactly as before the move |
 
-**Next:** the WebAssembly build of the same ops, then the web file adapter, then the
-Android project and a CI job that produces the APK.
+**Step 2, done: the same operations run in WebAssembly.** `mist-asset-wasm` compiles
+the shared ops for `wasm32-unknown-unknown` and exposes a small C ABI: allocate,
+load the bytes of the file under inspection, run one request, read a length-prefixed
+JSON answer. No binding tooling, no JavaScript glue crate, and the answers are the
+same strings the Windows binary writes.
+
+| check | result |
+|---|---|
+| `cargo build -p mist-asset-wasm --target wasm32-unknown-unknown --release` | 390 KB module |
+| `node engine/wasm/smoke.mjs` on `model.ydr` | model, 1 drawable, embedded texture `fixture_texture`, 1 tri, 1 submesh |
+| on `multi.ydr` | model, 3 textures `[box_multi, box_side, box_multi_n]`, 2 tris, 2 submeshes |
+| on `textures.ytd`, `shared_tex.ytd` | dictionary read and pixels decoded to RGBA |
+| on `types.ytyp` | archetypes |
+
+**Next:** the web file adapter, so the React UI reads files through the browser
+picker instead of the Electron bridge, then the Android project and the CI job that
+produces the APK.
 
 ## Branch `fix/texture-dictionary-resolution` (unreleased)
 

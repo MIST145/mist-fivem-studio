@@ -1,0 +1,14 @@
+[package]
+name = "mist-asset-wasm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "The asset engine as a WebAssembly module, for the WebView build"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+mist-asset-core = { path = "../mist-asset-core" }
+serde_json.workspace = true
