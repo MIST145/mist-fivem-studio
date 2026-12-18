@@ -111,6 +111,27 @@ simply the wrong texture. v1.1.0 asks the file that knows.
 | The chain prefers the archetype over the file name | `textures.test.ts`, 11 tests |
 | The chain is wired to the window, not only to the library | A sandbox run with a prop whose dictionary is named differently: the viewport reads `props_shared.ytd, named by archetype prop_bench.`, the picker offers `props_shared.ytd · 1 · archetype`, and 14,785 red pixels of the dictionary's DXT1 texel land on the model |
 
+## Branch `android/apk` (unreleased)
+
+The Android port, branched from `fix/texture-dictionary-resolution` so the APK never
+ships an engine older than the texture work. `main` untouched.
+
+**Step 1, done: the operations no longer belong to the Windows binary.** The op
+layer moved out of `mist-asset-cli/src/main.rs` into `mist-asset-core/src/ops.rs`,
+behind a `Source` trait that answers one question: given a path, give me the bytes.
+The desktop binary implements it with `std::fs`; an Android build will implement it
+with the storage picker; a WebAssembly build with memory. The protocol, the JSON and
+the errors are now one implementation, so they cannot drift between platforms.
+
+| check | result |
+|---|---|
+| `cargo build` | clean |
+| `cargo test` | 20 core + 1 protocol, all pass |
+| `info`, `mesh`, unknown op over stdin | answered exactly as before the move |
+
+**Next:** the WebAssembly build of the same ops, then the web file adapter, then the
+Android project and a CI job that produces the APK.
+
 ## Branch `fix/texture-dictionary-resolution` (unreleased)
 
 Work in progress on texture dependencies and per-material assignment. Not merged,
@@ -184,6 +205,27 @@ material next.
 | File names and the index | `photoFileName` and `indexCsv` (3 tests): path characters become `_`, an empty name becomes `prop`, a repeated name gets `_2`, CSV quotes commas |
 | Progress, cancel and failures | The panel shows `done of total · name` from the shoot's own events; a prop whose file holds no drawable is skipped with the reason, a frame that never arrives is reported as failed rather than written blank |
 | App icon and page banner | `app/build/icon.ico` is the supplied M mark at seven sizes (16 to 256), `app/src/assets/banner.png` is the supplied MIST banner on the start page |
+
+## Branch `android/apk` (unreleased)
+
+The Android port, branched from `fix/texture-dictionary-resolution` so the APK never
+ships an engine older than the texture work. `main` untouched.
+
+**Step 1, done: the operations no longer belong to the Windows binary.** The op
+layer moved out of `mist-asset-cli/src/main.rs` into `mist-asset-core/src/ops.rs`,
+behind a `Source` trait that answers one question: given a path, give me the bytes.
+The desktop binary implements it with `std::fs`; an Android build will implement it
+with the storage picker; a WebAssembly build with memory. The protocol, the JSON and
+the errors are now one implementation, so they cannot drift between platforms.
+
+| check | result |
+|---|---|
+| `cargo build` | clean |
+| `cargo test` | 20 core + 1 protocol, all pass |
+| `info`, `mesh`, unknown op over stdin | answered exactly as before the move |
+
+**Next:** the WebAssembly build of the same ops, then the web file adapter, then the
+Android project and a CI job that produces the APK.
 
 ## Branch `fix/texture-dictionary-resolution` (unreleased)
 

@@ -12,6 +12,7 @@ pub mod drawable;
 pub mod fixtures;
 pub mod geometry;
 pub mod gltf;
+pub mod ops;
 pub mod pixels;
 pub mod ycd;
 pub mod ytd;
