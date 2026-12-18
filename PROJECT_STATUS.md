@@ -143,9 +143,25 @@ same strings the Windows binary writes.
 | on `textures.ytd`, `shared_tex.ytd` | dictionary read and pixels decoded to RGBA |
 | on `types.ytyp` | archetypes |
 
-**Next:** the web file adapter, so the React UI reads files through the browser
-picker instead of the Electron bridge, then the Android project and the CI job that
-produces the APK.
+**Step 3, done: the viewer runs in the page.** `src/web/api.ts` implements the same
+`MistApi` the Electron build exposes, over the WebAssembly engine and the browser's
+folder picker: `src/web/wasm.ts` loads the module and answers `info`, `mesh` and
+`texture` from the bytes of whichever file is being looked at. `src/api.ts` uses the
+Electron bridge when it exists and this adapter when it does not, so there is one UI
+and one texture resolver for both platforms. The resolver, the pool and the
+per-material bindings are imported from `electron/textures.ts`, not reimplemented.
+Desktop-only extras (glTF export, stream audit, clip playback, prop photography) say
+they are unavailable on this platform instead of pretending.
+
+| check | result |
+|---|---|
+| `tsc --noEmit` | clean |
+| `npm run build` | succeeds, module copied to `dist/mist-asset-engine.wasm` (390 KB) |
+
+**Still to do for the APK:** the Android shell (a WebView activity or a Capacitor
+project), the Gradle files, and the CI job that builds the APK on a runner that has
+the Android SDK. None of that can run here: this machine has no Java and no Android
+SDK, so the first APK has to come out of GitHub Actions.
 
 ## Branch `fix/texture-dictionary-resolution` (unreleased)
 
@@ -253,9 +269,25 @@ same strings the Windows binary writes.
 | on `textures.ytd`, `shared_tex.ytd` | dictionary read and pixels decoded to RGBA |
 | on `types.ytyp` | archetypes |
 
-**Next:** the web file adapter, so the React UI reads files through the browser
-picker instead of the Electron bridge, then the Android project and the CI job that
-produces the APK.
+**Step 3, done: the viewer runs in the page.** `src/web/api.ts` implements the same
+`MistApi` the Electron build exposes, over the WebAssembly engine and the browser's
+folder picker: `src/web/wasm.ts` loads the module and answers `info`, `mesh` and
+`texture` from the bytes of whichever file is being looked at. `src/api.ts` uses the
+Electron bridge when it exists and this adapter when it does not, so there is one UI
+and one texture resolver for both platforms. The resolver, the pool and the
+per-material bindings are imported from `electron/textures.ts`, not reimplemented.
+Desktop-only extras (glTF export, stream audit, clip playback, prop photography) say
+they are unavailable on this platform instead of pretending.
+
+| check | result |
+|---|---|
+| `tsc --noEmit` | clean |
+| `npm run build` | succeeds, module copied to `dist/mist-asset-engine.wasm` (390 KB) |
+
+**Still to do for the APK:** the Android shell (a WebView activity or a Capacitor
+project), the Gradle files, and the CI job that builds the APK on a runner that has
+the Android SDK. None of that can run here: this machine has no Java and no Android
+SDK, so the first APK has to come out of GitHub Actions.
 
 ## Branch `fix/texture-dictionary-resolution` (unreleased)
 
